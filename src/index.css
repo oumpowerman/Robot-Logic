@@ -1,0 +1,239 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --pastel-canvas: #f7f9ff;
+    --pastel-surface: #ffffff;
+    --pastel-lavender: #f2efff;
+    --pastel-mint: #ebf9f3;
+    --pastel-sky: #edf6ff;
+    --pastel-peach: #fff4eb;
+    --pastel-rose: #fff0f4;
+    --pastel-ink: #1e293b;
+    --pastel-muted: #52627a;
+    --pastel-border: #e2e8f5;
+    --pastel-accent: #5658e5;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    min-height: 100dvh;
+    max-width: 100vw;
+    margin: 0;
+    padding: 0;
+    background-color: var(--pastel-canvas);
+    color: var(--pastel-ink);
+    font-family: 'Prompt', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  button,
+  [role="button"],
+  a,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+    transition: transform 130ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: scale(0.95);
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.font-display {
+  font-family: 'Fredoka', 'Prompt', system-ui, sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Ultra-Slim Custom Scrollbars across BOTH X and Y Axes (Desktop, Tablet & Mobile) */
+/* Isolate standard scrollbar properties to non-WebKit browsers (Firefox) so Chrome 121+/Edge/Safari respect ::-webkit-scrollbar 2-3px sizing */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(154, 170, 214, 0.55) transparent;
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+@media (max-width: 639px) {
+  *::-webkit-scrollbar {
+    width: 2px;
+    height: 2px;
+  }
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(154, 170, 214, 0.55);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
+  background-color: rgba(86, 88, 229, 0.65);
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.scroll-touch {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: auto;
+}
+
+/* Responsive board grid tokens for pixel-exact robot alignment across Phone, Tablet & Desktop */
+.board-grid-shell {
+  --tile-gap: 4px;
+  --board-pad: 6px;
+  gap: var(--tile-gap);
+  padding: var(--board-pad);
+}
+
+@media (min-width: 640px) {
+  .board-grid-shell {
+    --tile-gap: 6px;
+    --board-pad: 10px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .board-grid-shell {
+    --tile-gap: 8px;
+    --board-pad: 12px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .board-grid-shell {
+    --tile-gap: 3px;
+    --board-pad: 4px;
+  }
+}
+
+/* Rock-solid Mobile Landscape Layout Support */
+@media (orientation: landscape) and (max-height: 560px) {
+  .play-screen-split-container {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) !important;
+    height: 100% !important;
+    overflow: hidden !important;
+    gap: 8px !important;
+  }
+
+  .play-screen-board-pane,
+  .play-screen-workspace-pane {
+    grid-column: auto / span 1 !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  .hide-on-mobile-landscape {
+    display: none !important;
+  }
+
+  .compact-on-mobile-landscape {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 2px 6px !important;
+  }
+
+  .compact-on-mobile-landscape button {
+    min-height: 28px !important;
+    height: 28px !important;
+    padding: 1px 6px !important;
+    font-size: 11px !important;
+    border-radius: 8px !important;
+  }
+
+  .compact-on-mobile-landscape .hud-square-btn {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    min-height: 28px !important;
+    padding: 0 !important;
+  }
+
+  .compact-on-mobile-landscape .hud-score-pill {
+    height: 26px !important;
+    padding: 1px 6px !important;
+    font-size: 10px !important;
+    border-radius: 8px !important;
+  }
+
+  .compact-on-mobile-landscape svg {
+    width: 13px !important;
+    height: 13px !important;
+  }
+
+  .base-modal-card {
+    max-height: 94dvh !important;
+    border-radius: 1.25rem !important;
+  }
+
+  .base-modal-header {
+    padding: 0.55rem 1rem !important;
+  }
+
+  .base-modal-body {
+    padding: 0.65rem 1rem !important;
+  }
+
+  .base-modal-footer {
+    padding: 0.55rem 1rem !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ChatMessage, DuelRoomState, RobotCosmetics } from '../types/game.ts';
+
+export interface OpenDuelSummary {
+  roomCode: string;
+  hostName: string;
+  classroom: string;
+  playerCount: number;
+  status: DuelRoomState['status'];
+}
+
+interface UseRealtimeOptions {
+  uid: string;
+  displayName: string;
+  classroom: string;
+  role: 'student' | 'teacher';
+  onLeaderboardUpdated: () => void;
+  onChatMessage: (msg: ChatMessage) => void;
+}
+
+export function useRealtimeSocket(opts: UseRealtimeOptions) {
+  const [onlineCount, setOnlineCount] = useState<number>(1);
+  const [onlineUids, setOnlineUids] = useState<string[]>([]);
+  const [openDuels, setOpenDuels] = useState<OpenDuelSummary[]>([]);
+  const [activeDuelRoom, setActiveDuelRoom] = useState<DuelRoomState | null>(null);
+  const [duelError, setDuelError] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+
+  const sendPayload = useCallback((payload: Record<string, unknown>) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload));
+      return true;
+    }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    let closed = false;
+    let reconnectTimer: number | null = null;
+
+    const connect = () => {
+      if (closed) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        setConnected(true);
+        ws.send(
+          JSON.stringify({
+            type: 'presence:identify',
+            uid: optsRef.current.uid,
+            displayName: optsRef.current.displayName,
+            classroom: optsRef.current.classroom,
+            role: optsRef.current.role,
+          })
+        );
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'presence:update') {
+            setOnlineCount(Number(data.onlineCount ?? 1));
+            setOnlineUids(Array.isArray(data.onlineUids) ? data.onlineUids : []);
+            setOpenDuels(Array.isArray(data.openDuels) ? data.openDuels : []);
+          } else if (data.type === 'leaderboard:updated') {
+            optsRef.current.onLeaderboardUpdated();
+          } else if (data.type === 'chat:message' && data.message) {
+            optsRef.current.onChatMessage(data.message as ChatMessage);
+          } else if (data.type === 'duel:state' && data.room) {
+            setDuelError(null);
+            setActiveDuelRoom(data.room as DuelRoomState);
+          } else if (data.type === 'duel:error') {
+            setDuelError(String(data.error || 'เกิดข้อผิดพลาดในห้องประลอง'));
+          }
+        } catch {
+          // ignore malformed messages
+        }
+      };
+
+      ws.onerror = () => {
+        try {
+          ws.close();
+        } catch {}
+      };
+
+      ws.onclose = () => {
+        setConnected(false);
+        if (!closed) {
+          reconnectTimer = window.setTimeout(connect, 2500);
+        }
+      };
+    };
+
+    connect();
+
+    return () => {
+      closed = true;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      wsRef.current?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    sendPayload({
+      type: 'presence:identify',
+      uid: opts.uid,
+      displayName: opts.displayName,
+      classroom: opts.classroom,
+      role: opts.role,
+    });
+  }, [opts.uid, opts.displayName, opts.classroom, opts.role, sendPayload]);
+
+  const joinChatGroup = useCallback(
+    (groupId: string) => {
+      sendPayload({ type: 'chat:join', groupId });
+    },
+    [sendPayload]
+  );
+
+  const sendLiveChat = useCallback(
+    (groupId: string, message: string) => {
+      return sendPayload({ type: 'chat:send', groupId, message });
+    },
+    [sendPayload]
+  );
+
+  const createDuelRoom = useCallback(
+    (robotConfig: RobotCosmetics) => {
+      setDuelError(null);
+      sendPayload({ type: 'duel:create', robotConfig });
+    },
+    [sendPayload]
+  );
+
+  const joinDuelRoom = useCallback(
+    (roomCode: string, robotConfig: RobotCosmetics) => {
+      setDuelError(null);
+      sendPayload({ type: 'duel:join', roomCode, robotConfig });
+    },
+    [sendPayload]
+  );
+
+  const submitDuelAnswer = useCallback(
+    (roomCode: string, optionIndex: number) => {
+      sendPayload({ type: 'duel:answer', roomCode, optionIndex });
+    },
+    [sendPayload]
+  );
+
+  const leaveDuelRoom = useCallback(() => {
+    setActiveDuelRoom(null);
+    setDuelError(null);
+  }, []);
+
+  return {
+    connected,
+    onlineCount,
+    onlineUids,
+    openDuels,
+    activeDuelRoom,
+    duelError,
+    joinChatGroup,
+    sendLiveChat,
+    createDuelRoom,
+    joinDuelRoom,
+    submitDuelAnswer,
+    leaveDuelRoom,
+  };
+}

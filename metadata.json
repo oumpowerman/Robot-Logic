@@ -1,0 +1,6 @@
+{
+  "name": "RoboLogic Studio",
+  "description": "แพลตฟอร์มเกมเขียนโค้ดหุ่นยนต์แบบลากวางบล็อก 100 ด่าน สำหรับนักเรียน ม.1–ม.3 พร้อมโหมดชาเลนจ์รายวัน ประลอง 1v1 กระดานผู้นำเรียลไทม์ ส่งการบ้าน แชทกลุ่มย่อย และแดชบอร์ดคุณครู",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
