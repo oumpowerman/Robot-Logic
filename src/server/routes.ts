@@ -1,17 +1,21 @@
 import express from 'express';
 import {
+  clearClassroomSessionCookie,
+  extractClassroomCookieToken,
   requireAuth,
+  setClassroomSessionCookie,
   signClassroomSessionToken,
+  verifyClassroomSessionToken,
   type AuthRequest,
 } from '../middleware/auth.ts';
 import {
+  applyQuizPenaltyRollback,
   authenticateOrRegisterClassroomUser,
   createAssignment,
   getGroupChatHistory,
   getHomeworkBundle,
   getLeaderboardEntries,
   getTeacherAnalytics,
-  getUserStageProgress,
   gradeSubmission,
   purchaseShopItem,
   recordDailyChallenge,
@@ -21,6 +25,11 @@ import {
   updateUserSettings,
   upsertUserProfile,
 } from '../db/repository.ts';
+import {
+  getClassroomSessionBundle,
+  mergeLocalGuestSnapshot,
+  type LocalGuestSnapshot,
+} from '../db/guestMigration.ts';
 import { SHOP_ITEMS } from '../game/shopCatalog.ts';
 import type { RealtimeHub } from './realtime.ts';
 
@@ -101,20 +110,26 @@ export function createApiRouter(hub: RealtimeHub) {
       const password = String(req.body?.password ?? '');
       const classroom = String(req.body?.classroom ?? 'ม.1/1').trim();
       const role = req.body?.role === 'teacher' ? 'teacher' : 'student';
+      const localSnapshot = (req.body?.localSnapshot ?? null) as LocalGuestSnapshot | null;
 
-      const profile = await authenticateOrRegisterClassroomUser({
+      const baseProfile = await authenticateOrRegisterClassroomUser({
         username,
         password,
         classroom,
         role,
       });
-      const progress = await getUserStageProgress(profile.uid);
+      const { profile, progress } = await mergeLocalGuestSnapshot(
+        baseProfile.uid,
+        baseProfile,
+        localSnapshot
+      );
       const token = signClassroomSessionToken({
         uid: profile.uid,
         email: profile.email,
         name: profile.displayName,
       });
 
+      setClassroomSessionCookie(res, token);
       invalidateBootstrapCache();
       hub.broadcastLeaderboardUpdated();
       return res.json({ token, profile, progress });
@@ -122,6 +137,33 @@ export function createApiRouter(hub: RealtimeHub) {
       const msg = error instanceof Error ? error.message : 'เข้าสู่ระบบห้องเรียนไม่สำเร็จ';
       return res.status(400).json({ error: msg });
     }
+  });
+
+  router.get('/auth/session', async (req, res) => {
+    const cookieToken = extractClassroomCookieToken(req);
+    if (!cookieToken) {
+      return res.json({ active: false });
+    }
+    const sessionUser = verifyClassroomSessionToken(cookieToken);
+    if (!sessionUser) {
+      clearClassroomSessionCookie(res);
+      return res.json({ active: false });
+    }
+    const bundle = await getClassroomSessionBundle(sessionUser);
+    if (!bundle) {
+      return res.json({ active: false });
+    }
+    return res.json({
+      active: true,
+      token: cookieToken,
+      profile: bundle.profile,
+      progress: bundle.progress,
+    });
+  });
+
+  router.post('/auth/logout', (_req, res) => {
+    clearClassroomSessionCookie(res);
+    return res.json({ ok: true });
   });
 
   router.post('/auth/sync', requireAuth, async (req: AuthRequest, res) => {
@@ -132,9 +174,14 @@ export function createApiRouter(hub: RealtimeHub) {
         (req.body?.displayName as string | undefined) ||
         req.user!.name ||
         email.split('@')[0];
+      const localSnapshot = (req.body?.localSnapshot ?? null) as LocalGuestSnapshot | null;
 
-      const profile = await upsertUserProfile({ uid, email, displayName });
-      const progress = await getUserStageProgress(uid);
+      const baseProfile = await upsertUserProfile({ uid, email, displayName });
+      const { profile, progress } = await mergeLocalGuestSnapshot(
+        uid,
+        baseProfile,
+        localSnapshot
+      );
       invalidateBootstrapCache();
       hub.broadcastLeaderboardUpdated();
       res.json({ profile, progress });
@@ -190,6 +237,28 @@ export function createApiRouter(hub: RealtimeHub) {
       return res.json(result);
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : 'บันทึกความก้าวหน้าไม่สำเร็จ';
+      return res.status(500).json({ error: msg });
+    }
+  });
+
+  router.post('/progress/quiz-penalty', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const uid = req.user!.uid;
+      const rollbackStage = Number(req.body?.rollbackStage);
+      if (!Number.isInteger(rollbackStage) || rollbackStage < 1 || rollbackStage > 100) {
+        return res.status(400).json({ error: 'หมายเลขด่านที่ถอยกลับไม่ถูกต้อง' });
+      }
+
+      const result = await applyQuizPenaltyRollback({
+        uid,
+        rollbackStage,
+      });
+
+      invalidateBootstrapCache();
+      hub.broadcastLeaderboardUpdated();
+      return res.json(result);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : 'ไม่สามารถบันทึกการถอยกลับด่านได้';
       return res.status(500).json({ error: msg });
     }
   });

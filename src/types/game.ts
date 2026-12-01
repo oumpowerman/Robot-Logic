@@ -239,6 +239,7 @@ export interface DuelRoomState {
 export type AppScreenMode =
   | 'play'
   | 'daily'
+  | 'sandbox'
   | 'duel'
   | 'leaderboard'
   | 'shop'

@@ -1,4 +1,4 @@
-import { desc, eq, and, sql } from 'drizzle-orm';
+import { desc, eq, and, gte, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   chatMessages,
@@ -97,6 +97,11 @@ export async function upsertUserProfile(params: {
   }
 }
 
+const inMemoryClassroomUsers = new Map<
+  string,
+  { passwordHash: string; profile: UserProfile }
+>();
+
 export async function authenticateOrRegisterClassroomUser(params: {
   username: string;
   password: string;
@@ -116,48 +121,101 @@ export async function authenticateOrRegisterClassroomUser(params: {
   const safeClass = (params.classroom || 'ม.1/1').slice(0, 20);
   const safeRole = params.role === 'teacher' ? 'teacher' : 'student';
 
-  const existing = await db
-    .select()
-    .from(users)
-    .where(eq(users.uid, uid))
-    .limit(1);
+  try {
+    const existing = await db
+      .select()
+      .from(users)
+      .where(eq(users.uid, uid))
+      .limit(1);
 
-  if (existing.length > 0) {
-    const userRow = existing[0];
-    if (!userRow.passwordHash || !verifyClassroomPassword(params.password, userRow.passwordHash)) {
-      throw new Error(
-        'รหัสผ่านไม่ถูกต้อง หรือมีเพื่อนใช้ชื่อนี้แล้ว (หากเป็นผู้ใช้ใหม่ ลองเติมเลขห้อง/เลขที่ต่อท้ายชื่อ เช่น น้องภูมิ1)'
-      );
+    if (existing.length > 0) {
+      const userRow = existing[0];
+      if (
+        userRow.passwordHash &&
+        !verifyClassroomPassword(params.password, userRow.passwordHash)
+      ) {
+        throw new Error(
+          'รหัสผ่านไม่ถูกต้อง หรือมีเพื่อนใช้ชื่อนี้แล้ว (หากเป็นผู้ใช้ใหม่ ลองเติมเลขห้อง/เลขที่ต่อท้ายชื่อ เช่น น้องภูมิ1)'
+        );
+      }
+
+      const nextPasswordHash =
+        userRow.passwordHash || hashClassroomPassword(params.password);
+
+      const updated = await db
+        .update(users)
+        .set({
+          displayName: cleanName,
+          classroom: safeClass,
+          role: safeRole,
+          passwordHash: nextPasswordHash,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.uid, uid))
+        .returning();
+
+      return mapDbUserToProfile(updated[0]);
     }
 
-    const updated = await db
-      .update(users)
-      .set({
+    const passwordHash = hashClassroomPassword(params.password);
+    const inserted = await db
+      .insert(users)
+      .values({
+        uid,
+        email: `${normalizedKey}@classroom.local`,
+        displayName: cleanName,
+        passwordHash,
+        classroom: safeClass,
+        role: safeRole,
+      })
+      .returning();
+
+    return mapDbUserToProfile(inserted[0]);
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('รหัสผ่านไม่ถูกต้อง')) {
+      throw error;
+    }
+    console.error('Database classroom auth fallback to in-memory store:', error);
+
+    const cached = inMemoryClassroomUsers.get(uid);
+    if (cached) {
+      if (!verifyClassroomPassword(params.password, cached.passwordHash)) {
+        throw new Error(
+          'รหัสผ่านไม่ถูกต้อง หรือมีเพื่อนใช้ชื่อนี้แล้ว (หากเป็นผู้ใช้ใหม่ ลองเติมเลขห้อง/เลขที่ต่อท้ายชื่อ เช่น น้องภูมิ1)'
+        );
+      }
+      cached.profile = {
+        ...cached.profile,
         displayName: cleanName,
         classroom: safeClass,
         role: safeRole,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.uid, uid))
-      .returning();
+      };
+      return cached.profile;
+    }
 
-    return mapDbUserToProfile(updated[0]);
-  }
-
-  const passwordHash = hashClassroomPassword(params.password);
-  const inserted = await db
-    .insert(users)
-    .values({
+    const fallbackProfile: UserProfile = {
       uid,
       email: `${normalizedKey}@classroom.local`,
       displayName: cleanName,
-      passwordHash,
-      classroom: safeClass,
       role: safeRole,
-    })
-    .returning();
-
-  return mapDbUserToProfile(inserted[0]);
+      classroom: safeClass,
+      totalScore: 0,
+      coins: 0,
+      highestStage: 1,
+      totalStars: 0,
+      dailyStreak: 0,
+      lastDailyDate: null,
+      duelWins: 0,
+      robotConfig: DEFAULT_ROBOT,
+      unlockedItems: ['chassis_mint', 'hat_none', 'visor_happy', 'trail_spark'],
+      isCloudSynced: true,
+    };
+    inMemoryClassroomUsers.set(uid, {
+      passwordHash: hashClassroomPassword(params.password),
+      profile: fallbackProfile,
+    });
+    return fallbackProfile;
+  }
 }
 
 export async function updateUserSettings(
@@ -198,6 +256,53 @@ export async function getUserStageProgress(uid: string) {
   } catch (error) {
     console.error('Database getUserStageProgress failed:', error);
     throw new Error('ไม่สามารถโหลดความก้าวหน้าด่านได้', { cause: error });
+  }
+}
+
+export async function applyQuizPenaltyRollback(params: {
+  uid: string;
+  rollbackStage: number;
+}) {
+  try {
+    const safeRollback = Math.max(1, Math.min(100, Math.floor(params.rollbackStage)));
+
+    await db
+      .delete(stageProgress)
+      .where(
+        and(
+          eq(stageProgress.userUid, params.uid),
+          gte(stageProgress.stageNumber, safeRollback)
+        )
+      );
+
+    const remainingProgress = await db
+      .select()
+      .from(stageProgress)
+      .where(eq(stageProgress.userUid, params.uid));
+
+    const remainingStars = remainingProgress.reduce((sum, r) => sum + r.stars, 0);
+
+    const updatedUsers = await db
+      .update(users)
+      .set({
+        highestStage: safeRollback,
+        totalStars: remainingStars,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.uid, params.uid))
+      .returning();
+
+    if (!updatedUsers[0]) {
+      throw new Error('ไม่พบบัญชีผู้ใช้');
+    }
+
+    return {
+      profile: mapDbUserToProfile(updatedUsers[0]),
+      progress: remainingProgress,
+    };
+  } catch (error) {
+    console.error('Database applyQuizPenaltyRollback failed:', error);
+    throw new Error('ไม่สามารถรีเซ็ตด่านหลังตอบคำถามผิดได้', { cause: error });
   }
 }
 

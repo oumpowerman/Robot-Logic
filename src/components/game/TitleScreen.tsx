@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Play, LogIn, GraduationCap, UserRound, KeyRound } from 'lucide-react';
 import type { UserProfile } from '../../types/game.ts';
+import { PWAInstallButton } from '../common/PWAInstallButton.tsx';
 
 interface TitleScreenProps {
   profile: UserProfile;
@@ -284,6 +285,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <LogIn className="w-3.5 h-3.5 text-[#5658E5]" />
                   Google
                 </button>
+
+                <PWAInstallButton />
               </div>
             </form>
           ) : (
@@ -299,6 +302,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   ? `เข้าแดชบอร์ดครู (${profile.displayName})`
                   : `เล่นต่อในชื่อ ${profile.displayName}`}
               </button>
+              <PWAInstallButton />
             </div>
           )}
         </motion.div>

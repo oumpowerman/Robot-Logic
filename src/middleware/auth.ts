@@ -3,6 +3,8 @@ import type { Request, Response, NextFunction } from 'express';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from '../lib/firebase-admin.ts';
 
+import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
+
 export interface AuthUserPayload {
   uid: string;
   email?: string;
@@ -13,9 +15,13 @@ export interface AuthRequest extends Request {
   user?: DecodedIdToken | AuthUserPayload;
 }
 
-const SESSION_SIGNING_KEY: Buffer = process.env.SESSION_SECRET
-  ? Buffer.from(process.env.SESSION_SECRET, 'utf8')
-  : crypto.randomBytes(32);
+const SESSION_SIGNING_KEY: Buffer = crypto
+  .createHash('sha256')
+  .update(
+    process.env.SESSION_SECRET ||
+      `robologic-classroom-${firebaseConfig.projectId}-${firebaseConfig.appId}`
+  )
+  .digest();
 
 export function hashClassroomPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -89,19 +95,52 @@ export function verifyClassroomSessionToken(token: string): AuthUserPayload | nu
   }
 }
 
+export const CLASSROOM_COOKIE_NAME = 'robologic_cls_token';
+
+export function extractClassroomCookieToken(req: Request): string | null {
+  const cookieHeader = req.headers.cookie;
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const [rawName, ...rest] = part.trim().split('=');
+    if (rawName === CLASSROOM_COOKIE_NAME) {
+      const val = rest.join('=').trim();
+      return val ? decodeURIComponent(val) : null;
+    }
+  }
+  return null;
+}
+
+export function setClassroomSessionCookie(res: Response, token: string) {
+  const isSecure = process.env.NODE_ENV === 'production';
+  res.setHeader(
+    'Set-Cookie',
+    `${CLASSROOM_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${isSecure ? '; Secure' : ''}`
+  );
+}
+
+export function clearClassroomSessionCookie(res: Response) {
+  res.setHeader(
+    'Set-Cookie',
+    `${CLASSROOM_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+  );
+}
+
 export const requireAuth = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
 ) => {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อนดำเนินการ' });
+  let token = '';
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.slice('Bearer '.length).trim();
+  } else {
+    token = extractClassroomCookieToken(req) ?? '';
   }
 
-  const token = authHeader.slice('Bearer '.length).trim();
   if (!token) {
-    return res.status(401).json({ error: 'ไม่พบโทเค็นยืนยันตัวตน' });
+    return res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อนดำเนินการ' });
   }
 
   if (token.startsWith('cls.')) {

@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   Coins,
   GraduationCap,
+  Infinity as InfinityIcon,
   Map as MapIcon,
   MessageSquare,
   Palette,
@@ -17,6 +18,7 @@ import type { AppScreenMode, UserProfile } from '../../types/game.ts';
 import { RobotSprite } from './RobotSprite.tsx';
 import { soundEngine } from '../../game/sound.ts';
 import { emitTapFeedback } from '../common/TapFeedbackLayer.tsx';
+import { PWAInstallButton } from '../common/PWAInstallButton.tsx';
 
 interface GameHudBarProps {
   mode: AppScreenMode;
@@ -39,6 +41,7 @@ export const NAV_MODES: Array<{
 }> = [
   { id: 'play', label: '100 ด่าน', shortLabel: '100 ด่าน', icon: <PlayCircle className="w-4 h-4" /> },
   { id: 'daily', label: 'ชาเลนจ์รายวัน', shortLabel: 'รายวัน', icon: <CalendarCheck className="w-4 h-4" /> },
+  { id: 'sandbox', label: 'ไร้ขีดจำกัด/คู่มือ', shortLabel: 'ไร้ขีดจำกัด', icon: <InfinityIcon className="w-4 h-4" /> },
   { id: 'duel', label: 'ประลอง 1v1', shortLabel: '1v1', icon: <Swords className="w-4 h-4" /> },
   { id: 'leaderboard', label: 'กระดานผู้นำ', shortLabel: 'อันดับ', icon: <Trophy className="w-4 h-4" /> },
   { id: 'shop', label: 'แต่งหุ่นยนต์', shortLabel: 'แต่งหุ่น', icon: <Palette className="w-4 h-4" /> },
@@ -137,6 +140,8 @@ export const GameHudBar: React.FC<GameHudBarProps> = ({
           </span>
         </div>
 
+        <PWAInstallButton compact />
+
         <button
           type="button"
           onClick={(e) => {
@@ -204,7 +209,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       aria-label="แถบสลับโหมดบนมือถือ"
       className="md:hidden hide-on-mobile-landscape w-full bg-white/95 border-t border-[#E2E8F5] px-1 pt-1 pb-safe shrink-0 z-30"
     >
-      <div className="grid grid-cols-7 gap-0.5 w-full">
+      <div className="grid grid-cols-8 gap-0.5 w-full">
         {NAV_MODES.map((item) => {
           const active = mode === item.id;
           return (

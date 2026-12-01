@@ -26,7 +26,9 @@ import { LeaderboardView } from './components/social/LeaderboardView.tsx';
 import { RobotShopView } from './components/social/RobotShopView.tsx';
 import { ClassroomHubView } from './components/social/ClassroomHubView.tsx';
 import { TeacherDashboardView } from './components/teacher/TeacherDashboardView.tsx';
+import { EndlessSandboxView } from './components/sandbox/EndlessSandboxView.tsx';
 import { TapFeedbackLayer } from './components/common/TapFeedbackLayer.tsx';
+import { OfflineIndicator } from './components/common/PWAInstallButton.tsx';
 
 export default function App() {
   const {
@@ -52,11 +54,22 @@ export default function App() {
   );
   const [screenMode, setScreenMode] = useState<AppScreenMode>('play');
   const [currentStageNumber, setCurrentStageNumber] = useState<number>(() => profile.highestStage || 1);
+  const lastUidRef = useRef<string>(profile.uid);
   useEffect(() => {
+    if (lastUidRef.current !== profile.uid) {
+      lastUidRef.current = profile.uid;
+      setCurrentStageNumber(profile.highestStage || 1);
+      return;
+    }
     if (profile.highestStage > 1 && currentStageNumber === 1) {
       setCurrentStageNumber(profile.highestStage);
+    } else if (
+      profile.role !== 'teacher' &&
+      currentStageNumber > (profile.highestStage || 1)
+    ) {
+      setCurrentStageNumber(profile.highestStage || 1);
     }
-  }, [profile.highestStage]);
+  }, [profile.uid, profile.highestStage, profile.role, currentStageNumber]);
   const [muted, setMuted] = useState(false);
 
   // Modals
@@ -95,6 +108,7 @@ export default function App() {
     resetBoardToStage,
     executeSimulation,
     handleQuizSolved,
+    handleQuizFailed,
     loadTeacherSolution,
   } = useStageExecution({
     activeStage,
@@ -106,6 +120,10 @@ export default function App() {
     setShellState,
     setOutcomeMode,
     setQuizModalOpen,
+    onRollbackStage: (targetStage) => {
+      setCurrentStageNumber(targetStage);
+      setScreenMode('play');
+    },
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
@@ -514,6 +532,13 @@ export default function App() {
           />
         )}
 
+        {screenMode === 'sandbox' && (
+          <EndlessSandboxView
+            robotConfig={profile.robotConfig}
+            isTeacher={profile.role === 'teacher'}
+          />
+        )}
+
         {screenMode === 'duel' && (
           <DuelArenaView
             profile={profile}
@@ -611,8 +636,11 @@ export default function App() {
       <QuizGateModal
         isOpen={quizModalOpen}
         question={activeStage.quizQuestion ?? null}
+        stageNumber={activeStage.stageNumber}
+        isDaily={activeStage.isDaily}
         onClose={() => setQuizModalOpen(false)}
         onSolved={handleQuizSolved}
+        onFailed={handleQuizFailed}
       />
 
       <OutcomeModal
@@ -653,6 +681,7 @@ export default function App() {
       />
 
       <TapFeedbackLayer />
+      <OfflineIndicator />
     </div>
   );
 }

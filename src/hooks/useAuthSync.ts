@@ -50,6 +50,38 @@ function getSavedGuestProgress(): Record<number, StageProgressRecord> {
   }
 }
 
+function buildLocalGuestSnapshot() {
+  const localProfile = getSavedGuestProfile();
+  const localProgressMap = getSavedGuestProgress();
+  const progressList = Object.values(localProgressMap);
+  const hasAnyProgress =
+    progressList.length > 0 ||
+    localProfile.highestStage > 1 ||
+    localProfile.totalScore > 0 ||
+    localProfile.coins > 0 ||
+    localProfile.dailyStreak > 0;
+
+  if (!hasAnyProgress) return null;
+  return {
+    highestStage: localProfile.highestStage,
+    totalScore: localProfile.totalScore,
+    coins: localProfile.coins,
+    dailyStreak: localProfile.dailyStreak,
+    lastDailyDate: localProfile.lastDailyDate,
+    unlockedItems: localProfile.unlockedItems,
+    robotConfig: localProfile.robotConfig,
+    progress: progressList,
+  };
+}
+
+function clearSavedGuestProgress() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(LOCAL_PROFILE_KEY);
+    localStorage.removeItem(LOCAL_PROGRESS_KEY);
+  } catch {}
+}
+
 export function useAuthSync() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile>(getSavedGuestProfile);
@@ -107,11 +139,48 @@ export function useAuthSync() {
     [getToken]
   );
 
+  // Restore active classroom HttpOnly cookie session across page refreshes / PWA relaunches
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/session');
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!data.active || cancelled || auth.currentUser) return;
+        if (typeof data.token === 'string') {
+          idTokenRef.current = data.token;
+        }
+        if (data.profile) {
+          setProfile(data.profile);
+        }
+        if (Array.isArray(data.progress)) {
+          const nextMap: Record<number, StageProgressRecord> = {};
+          for (const p of data.progress) {
+            nextMap[p.stageNumber] = {
+              stageNumber: p.stageNumber,
+              stars: p.stars,
+              bestBlocks: p.bestBlocks,
+              bestScore: p.bestScore,
+              attempts: p.attempts,
+            };
+          }
+          setStageProgressMap(nextMap);
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (!user) {
-        idTokenRef.current = null;
+        if (!idTokenRef.current?.startsWith('cls.')) {
+          idTokenRef.current = null;
+        }
         return;
       }
       setAuthLoading(true);
@@ -119,16 +188,23 @@ export function useAuthSync() {
       try {
         const token = await user.getIdToken();
         idTokenRef.current = token;
+        const localSnapshot = buildLocalGuestSnapshot();
         const res = await fetch('/api/auth/sync', {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ displayName: user.displayName || undefined }),
+          body: JSON.stringify({
+            displayName: user.displayName || undefined,
+            localSnapshot,
+          }),
         });
         if (res.ok) {
           const data = await res.json();
+          if (localSnapshot) {
+            clearSavedGuestProgress();
+          }
           if (data.profile) setProfile(data.profile);
           if (Array.isArray(data.progress)) {
             const nextMap: Record<number, StageProgressRecord> = {};
@@ -160,10 +236,16 @@ export function useAuthSync() {
     try {
       await signInWithPopup(auth, googleAuthProvider);
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error && err.message.includes('popup-closed')
-          ? 'ปิดหน้าต่างเข้าสู่ระบบก่อนเสร็จสิ้น'
-          : 'ไม่สามารถเข้าสู่ระบบ Google ได้ในขณะนี้';
+      const rawMsg = err instanceof Error ? err.message : '';
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      let msg = 'ไม่สามารถเข้าสู่ระบบ Google ได้ในขณะนี้ — แนะนำให้เข้าสู่ระบบด้วย "ตั้งชื่อ + รหัสผ่าน" แทนได้ทันที';
+      if (rawMsg.includes('popup-closed')) {
+        msg = 'ปิดหน้าต่างเข้าสู่ระบบก่อนเสร็จสิ้น';
+      } else if (rawMsg.includes('unauthorized-domain')) {
+        msg = `ลิงก์ Deploy นี้ (${host}) ยังไม่ได้เพิ่มใน Firebase Authorized Domains — นักเรียนสามารถเข้าออนไลน์ด้วยช่อง "ตั้งชื่อ + รหัสผ่าน" ด้านบนได้ทันที (หรือครูเพิ่มโดเมน ${host} ใน Firebase Console -> Authentication -> Settings -> Authorized domains)`;
+      } else if (rawMsg.includes('popup-blocked')) {
+        msg = 'เบราว์เซอร์บล็อกป๊อปอัป Google — แนะนำให้เข้าออนไลน์ด้วยช่อง "ตั้งชื่อ + รหัสผ่าน" แทนได้ทันที';
+      }
       setAuthError(msg);
     } finally {
       setAuthLoading(false);
@@ -180,14 +262,21 @@ export function useAuthSync() {
       setAuthLoading(true);
       setAuthError(null);
       try {
+        const localSnapshot = buildLocalGuestSnapshot();
         const res = await fetch('/api/auth/classroom', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(params),
+          body: JSON.stringify({
+            ...params,
+            localSnapshot,
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(data.error || 'ไม่สามารถเข้าสู่ระบบด้วยชื่อและรหัสผ่านได้');
+        }
+        if (localSnapshot) {
+          clearSavedGuestProgress();
         }
         if (typeof data.token === 'string') {
           idTokenRef.current = data.token;
@@ -225,7 +314,11 @@ export function useAuthSync() {
     if (auth.currentUser) {
       await signOut(auth);
     }
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {}
     idTokenRef.current = null;
+    clearSavedGuestProgress();
     setProfile(DEFAULT_GUEST_PROFILE);
     setStageProgressMap({});
   }, []);

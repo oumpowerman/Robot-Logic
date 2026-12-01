@@ -23,6 +23,7 @@ interface UseStageExecutionParams {
   setShellState: Dispatch<SetStateAction<GameShellState>>;
   setOutcomeMode: Dispatch<SetStateAction<'victory' | 'failed' | 'paused' | null>>;
   setQuizModalOpen: Dispatch<SetStateAction<boolean>>;
+  onRollbackStage?: (targetStage: number) => void;
 }
 
 export function useStageExecution({
@@ -35,6 +36,7 @@ export function useStageExecution({
   setShellState,
   setOutcomeMode,
   setQuizModalOpen,
+  onRollbackStage,
 }: UseStageExecutionParams) {
   const [program, setProgram] = useState<CodeBlock[]>([]);
   const [fn1Program, setFn1Program] = useState<CodeBlock[]>([]);
@@ -290,6 +292,77 @@ export function useStageExecution({
     executeSimulation(nextUnlocked);
   }, [executeSimulation, pendingQuizGateKey, setQuizModalOpen, unlockedQuizGates]);
 
+  const handleQuizFailed = useCallback(async () => {
+    setQuizModalOpen(false);
+    resetBoardToStage(activeStage, false);
+
+    if (activeStage.isDaily) {
+      setLiveMessage(
+        'ตอบคำถามไม่ถูกต้อง! หุ่นยนต์ถูกส่งกลับจุดเริ่มต้น กด "รันโค้ด" เพื่อลองใหม่'
+      );
+      return;
+    }
+
+    const rollbackStage = Math.max(1, activeStage.stageNumber - 9);
+
+    let nextStarsTotal = 0;
+    setStageProgressMap((prev) => {
+      const next: Record<number, StageProgressRecord> = {};
+      for (const [key, rec] of Object.entries(prev)) {
+        const sNum = Number(key);
+        if (sNum < rollbackStage) {
+          next[sNum] = rec;
+          nextStarsTotal += rec.stars;
+        }
+      }
+      return next;
+    });
+
+    setProfile((prev) => ({
+      ...prev,
+      highestStage: rollbackStage,
+      totalStars: nextStarsTotal,
+    }));
+
+    if (onRollbackStage) {
+      onRollbackStage(rollbackStage);
+    }
+
+    if (profile.isCloudSynced) {
+      try {
+        const res = await authFetch('/api/progress/quiz-penalty', {
+          method: 'POST',
+          body: JSON.stringify({ rollbackStage }),
+        });
+        if (res.profile) setProfile(res.profile);
+        if (Array.isArray(res.progress)) {
+          const syncedMap: Record<number, StageProgressRecord> = {};
+          for (const p of res.progress) {
+            syncedMap[p.stageNumber] = {
+              stageNumber: p.stageNumber,
+              stars: p.stars,
+              bestBlocks: p.bestBlocks,
+              bestScore: p.bestScore,
+              attempts: p.attempts,
+            };
+          }
+          setStageProgressMap(syncedMap);
+        }
+      } catch (err) {
+        console.error('Quiz penalty sync error:', err);
+      }
+    }
+  }, [
+    activeStage,
+    authFetch,
+    onRollbackStage,
+    profile.isCloudSynced,
+    resetBoardToStage,
+    setProfile,
+    setQuizModalOpen,
+    setStageProgressMap,
+  ]);
+
   return {
     program,
     setProgram,
@@ -310,6 +383,7 @@ export function useStageExecution({
     resetBoardToStage,
     executeSimulation,
     handleQuizSolved,
+    handleQuizFailed,
     loadTeacherSolution,
   };
 }
