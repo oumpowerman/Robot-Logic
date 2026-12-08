@@ -31,9 +31,23 @@ import {
   type LocalGuestSnapshot,
 } from '../db/guestMigration.ts';
 import { SHOP_ITEMS } from '../game/shopCatalog.ts';
-import type { RealtimeHub } from './realtime.ts';
+import { hasDatabaseConfig } from '../db/index.ts';
+import type { DuelRoomState } from '../types/game.ts';
 
-export function createApiRouter(hub: RealtimeHub) {
+export interface RealtimeNotifier {
+  getOnlineCount(): number;
+  getOpenDuelRooms(): Array<{
+    roomCode: string;
+    hostName: string;
+    classroom: string;
+    playerCount: number;
+    status: DuelRoomState['status'];
+  }>;
+  broadcastLeaderboardUpdated(): void;
+  broadcastChatMessage(groupId: string, msg: unknown): void;
+}
+
+export function createApiRouter(hub: RealtimeNotifier) {
   const router = express.Router();
 
   let cachedBootstrapData: Record<string, unknown> | null = null;
@@ -46,7 +60,11 @@ export function createApiRouter(hub: RealtimeHub) {
   };
 
   router.get('/health', (_req, res) => {
-    res.json({ ok: true, onlineCount: hub.getOnlineCount() });
+    res.json({
+      ok: true,
+      onlineCount: hub.getOnlineCount(),
+      databaseConfigured: hasDatabaseConfig(),
+    });
   });
 
   // Public read-only classroom showcase data (coalesced single-flight cache for 40-50 concurrent users)

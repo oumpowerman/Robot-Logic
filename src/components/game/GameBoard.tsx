@@ -27,6 +27,10 @@ import { RobotSprite } from './RobotSprite.tsx';
 import { soundEngine } from '../../game/sound.ts';
 import { emitTapFeedback } from '../common/TapFeedbackLayer.tsx';
 
+const RobotDiorama3D = React.lazy(() =>
+  import('./RobotDiorama3D.tsx').then((m) => ({ default: m.RobotDiorama3D }))
+);
+
 interface GameBoardProps {
   stage: StageDefinition;
   robotRow: number;
@@ -39,6 +43,9 @@ interface GameBoardProps {
   unlockedQuizGates: string[];
   statusEvent?: string;
   liveMessage: string;
+  onRun?: () => void;
+  onReset?: () => void;
+  isRunning?: boolean;
 }
 
 const WORLD_TILE_TINTS: Record<
@@ -71,6 +78,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   unlockedQuizGates,
   statusEvent,
   liveMessage,
+  onRun,
+  onReset,
+  isRunning = false,
 }) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = React.useState<{ width: number; height: number }>({
@@ -78,7 +88,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     height: 220,
   });
 
-  // Default to crisp 2D for instant readability, with 2.5D available as opt-in
+  // Switchable 2D (crisp classic grid) ↔ 3D/4D (Three.js PBR Interactive Diorama)
   const [is3DMode, setIs3DMode] = React.useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('robot_view_mode_3d');
@@ -87,8 +97,22 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       return false;
     }
   });
+  const [isCinemaExpanded, setIsCinemaExpanded] = React.useState<boolean>(false);
 
-  // Touch and Gesture Interaction State
+  // Close fullscreen 4D Cinema Mode on Escape key
+  React.useEffect(() => {
+    if (!isCinemaExpanded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsCinemaExpanded(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isCinemaExpanded]);
+
+  // Touch and Gesture Interaction State (2D mode)
   const panX = useMotionValue(0);
   const panY = useMotionValue(0);
   const [zoom, setZoom] = React.useState<number>(1);
@@ -108,8 +132,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const currentRotateX = is3DMode ? dynamicRotateX : 0;
   const currentRotateY = is3DMode ? dynamicRotateY : 0;
 
-  // Track container dimensions to fit board with zero clipping
+  // Track 2D container dimensions to fit board with zero clipping
   React.useEffect(() => {
+    if (is3DMode) return;
     const el = containerRef.current;
     if (!el) return;
 
@@ -124,7 +149,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     const ro = new ResizeObserver(updateSize);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [is3DMode]);
 
   // Reset pan and zoom when stage changes
   React.useEffect(() => {
@@ -159,7 +184,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     soundEngine.playClick();
     setIs3DMode((prev) => {
       const next = !prev;
-      emitTapFeedback(e, { kind: 'mode_3d', badgeText: next ? '2.5D' : '2D', haptic: 'snap' });
+      if (!next) setIsCinemaExpanded(false);
+      emitTapFeedback(e, { kind: 'mode_3d', badgeText: next ? '4D' : '2D', haptic: 'snap' });
       try {
         localStorage.setItem('robot_view_mode_3d', String(next));
       } catch {
@@ -405,7 +431,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   return (
     <div
       data-testid="robot-game-board"
-      className="flex flex-col h-full bg-white rounded-2xl border border-[#E2E8F5] shadow-sm overflow-hidden"
+      className={
+        isCinemaExpanded && is3DMode
+          ? 'fixed inset-0 z-50 flex flex-col bg-white overflow-hidden'
+          : 'flex flex-col h-full bg-white rounded-2xl border border-[#E2E8F5] shadow-sm overflow-hidden'
+      }
     >
       {/* Compact Stage Header inside Board Frame */}
       <div className="px-2 sm:px-3 py-1 border-b border-[#EEF2FA] bg-[#FAFBFD] flex items-center justify-between gap-1 shrink-0">
@@ -422,9 +452,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           </h2>
         </div>
 
-        {/* Direction HUD Indicator & View Mode Toggle */}
+        {/* Direction HUD Indicator & 2D / 4D View Mode Toggle */}
         <div className="flex items-center gap-1 shrink-0">
-          {/* Compass Pill */}
+          {/* Compass Indicator */}
           <div
             className={`flex items-center gap-1 px-1.5 py-0.5 rounded-lg border text-[10px] sm:text-xs font-semibold ${dirMeta.badgeCls}`}
             title={`หุ่นยนต์กำลังหันไปทาง ${dirMeta.label}`}
@@ -434,30 +464,59 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             <span className="hidden xs:inline">{dirMeta.label}</span>
           </div>
 
-          {/* 2D / 2.5D Mode Toggle Button */}
+          {/* 2D / 3D-4D Mode Toggle Button */}
           <button
             type="button"
             onClick={(e) => toggle3DMode(e)}
-            className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg text-[10px] sm:text-xs font-semibold transition-all ${
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] sm:text-xs font-bold transition-all whitespace-nowrap ${
               is3DMode
                 ? 'bg-[#5658E5] text-white shadow-xs'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
-            title="สลับมุมมอง 2D มุมบนชัดเจน / 2.5D มีมิติ"
+            title="สลับมุมมอง 2D มุมบนชัดเจน / 4D ไดโอรามาหมุนซูม 360° พร้อมคัทซีน"
           >
-            <span>{is3DMode ? '⬡ 2.5D' : '⊞ 2D'}</span>
+            <span>{is3DMode ? '◈ 4D' : '⊞ 2D'}</span>
           </button>
         </div>
       </div>
 
-      {/* Interactive Drag & Pan Board Viewport */}
+      {/* Interactive Viewport: True Three.js 3D/4D Diorama OR Classic 2D Draggable Grid */}
+      {is3DMode ? (
+        <div className="flex-1 relative min-h-0 overflow-hidden bg-[#EEF6FF]">
+          <React.Suspense
+            fallback={
+              <div className="w-full h-full flex items-center justify-center bg-[#EEF6FF] text-xs font-semibold text-slate-600">
+                กำลังเตรียมฉากไดโอรามา 4D...
+              </div>
+            }
+          >
+            <RobotDiorama3D
+              stage={stage}
+              robotRow={robotRow}
+              robotCol={robotCol}
+              robotDir={robotDir}
+              robotConfig={robotConfig}
+              collectedCrystals={collectedCrystals}
+              switchesPressed={switchesPressed}
+              doorsOpened={doorsOpened}
+              unlockedQuizGates={unlockedQuizGates}
+              statusEvent={statusEvent}
+              isCinemaExpanded={isCinemaExpanded}
+              onToggleCinemaExpanded={() => setIsCinemaExpanded((prev) => !prev)}
+              onFallbackTo2D={() => {
+                setIs3DMode(false);
+                setIsCinemaExpanded(false);
+              }}
+              onRun={onRun}
+              onReset={onReset}
+              isRunning={isRunning}
+            />
+          </React.Suspense>
+        </div>
+      ) : (
       <div
         ref={containerRef}
         className="flex-1 relative flex items-center justify-center p-1.5 sm:p-2 bg-[#FAFBFD] overflow-hidden min-h-0 touch-none select-none"
-        style={{
-          perspective: is3DMode ? '850px' : 'none',
-          perspectiveOrigin: '50% 30%',
-        }}
       >
         {/* Collapsible Mini Controls (Collapsed by default so it never blocks the board) */}
         <div className="absolute bottom-1.5 left-1.5 z-30">
@@ -607,6 +666,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           </motion.div>
         </motion.div>
       </div>
+      )}
 
       {/* Bottom Status & Direction Bar */}
       <div className="px-2 sm:px-3 py-0.5 border-t border-[#EEF2FA] bg-white flex items-center justify-between gap-1 text-[9px] sm:text-[11px] text-slate-500 shrink-0">

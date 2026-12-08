@@ -614,6 +614,9 @@ export const EndlessSandboxView: React.FC<EndlessSandboxViewProps> = ({
                 unlockedQuizGates={[]}
                 statusEvent={statusEvent}
                 liveMessage={liveMessage}
+                onRun={handleRunSandbox}
+                onReset={() => resetSandboxBoard(activeStage, false)}
+                isRunning={isRunning}
               />
             </div>
 

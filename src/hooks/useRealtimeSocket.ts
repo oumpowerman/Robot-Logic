@@ -42,14 +42,38 @@ export function useRealtimeSocket(opts: UseRealtimeOptions) {
   useEffect(() => {
     let closed = false;
     let reconnectTimer: number | null = null;
+    let fallbackPollTimer: number | null = null;
+    let hasEverOpened = false;
+    let consecutiveFailures = 0;
+
+    const startFallbackPolling = () => {
+      if (fallbackPollTimer || closed) return;
+      fallbackPollTimer = window.setInterval(() => {
+        if (!closed && document.visibilityState === 'visible') {
+          optsRef.current.onLeaderboardUpdated();
+        }
+      }, 15000);
+    };
 
     const connect = () => {
       if (closed) return;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      } catch {
+        startFallbackPolling();
+        return;
+      }
       wsRef.current = ws;
 
       ws.onopen = () => {
+        hasEverOpened = true;
+        consecutiveFailures = 0;
+        if (fallbackPollTimer) {
+          window.clearInterval(fallbackPollTimer);
+          fallbackPollTimer = null;
+        }
         setConnected(true);
         ws.send(
           JSON.stringify({
@@ -92,9 +116,14 @@ export function useRealtimeSocket(opts: UseRealtimeOptions) {
 
       ws.onclose = () => {
         setConnected(false);
-        if (!closed) {
-          reconnectTimer = window.setTimeout(connect, 2500);
+        if (closed) return;
+        consecutiveFailures += 1;
+        // On serverless hosts (e.g. Vercel) without persistent /ws, switch cleanly to HTTP polling
+        if (!hasEverOpened && consecutiveFailures >= 2) {
+          startFallbackPolling();
+          return;
         }
+        reconnectTimer = window.setTimeout(connect, hasEverOpened ? 2500 : 4000);
       };
     };
 
@@ -103,6 +132,7 @@ export function useRealtimeSocket(opts: UseRealtimeOptions) {
     return () => {
       closed = true;
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (fallbackPollTimer) window.clearInterval(fallbackPollTimer);
       wsRef.current?.close();
     };
   }, []);

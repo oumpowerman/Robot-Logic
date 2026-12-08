@@ -78,6 +78,9 @@ export const PlayScreenView: React.FC<PlayScreenViewProps> = ({
             unlockedQuizGates={unlockedQuizGates}
             statusEvent={statusEvent}
             liveMessage={liveMessage}
+            onRun={onRun}
+            onReset={onReset}
+            isRunning={isRunning}
           />
         </div>
 

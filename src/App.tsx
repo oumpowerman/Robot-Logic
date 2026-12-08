@@ -55,21 +55,32 @@ export default function App() {
   const [screenMode, setScreenMode] = useState<AppScreenMode>('play');
   const [currentStageNumber, setCurrentStageNumber] = useState<number>(() => profile.highestStage || 1);
   const lastUidRef = useRef<string>(profile.uid);
+  const didInitialCloudSyncRef = useRef<boolean>(Boolean(profile.isCloudSynced));
   useEffect(() => {
-    if (lastUidRef.current !== profile.uid) {
+    const uidChanged = lastUidRef.current !== profile.uid;
+    const justHydratedCloud =
+      !didInitialCloudSyncRef.current && Boolean(profile.isCloudSynced);
+
+    if (uidChanged || justHydratedCloud) {
       lastUidRef.current = profile.uid;
+      didInitialCloudSyncRef.current = Boolean(profile.isCloudSynced);
       setCurrentStageNumber(profile.highestStage || 1);
       return;
     }
-    if (profile.highestStage > 1 && currentStageNumber === 1) {
-      setCurrentStageNumber(profile.highestStage);
-    } else if (
+
+    if (
       profile.role !== 'teacher' &&
       currentStageNumber > (profile.highestStage || 1)
     ) {
       setCurrentStageNumber(profile.highestStage || 1);
     }
-  }, [profile.uid, profile.highestStage, profile.role, currentStageNumber]);
+  }, [
+    profile.uid,
+    profile.isCloudSynced,
+    profile.highestStage,
+    profile.role,
+    currentStageNumber,
+  ]);
   const [muted, setMuted] = useState(false);
 
   // Modals
