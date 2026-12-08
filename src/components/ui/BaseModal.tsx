@@ -8,7 +8,7 @@ export interface BaseModalProps {
   onClose: () => void;
   title: string;
   subtitle?: string;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '5xl';
   compact?: boolean;
   hideCloseButton?: boolean;
   children: React.ReactNode;
@@ -20,6 +20,7 @@ const SIZE_CLASSES: Record<NonNullable<BaseModalProps['size']>, string> = {
   md: 'max-w-[420px] sm:max-w-[450px]',
   lg: 'max-w-lg',
   xl: 'max-w-2xl',
+  '5xl': 'max-w-5xl',
 };
 
 export const BaseModal: React.FC<BaseModalProps> = ({

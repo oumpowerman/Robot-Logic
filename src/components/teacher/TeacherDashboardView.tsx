@@ -3,6 +3,7 @@ import {
   BookOpen,
   CheckSquare,
   Download,
+  FileText,
   GraduationCap,
   Plus,
   Search,
@@ -17,6 +18,7 @@ import type {
 import { BaseModal } from '../ui/BaseModal.tsx';
 import { RobotSprite } from '../game/RobotSprite.tsx';
 import { TeacherSolutionGuideModal } from '../modals/TeacherSolutionGuideModal.tsx';
+import { TeachingDocumentPanel } from '../sandbox/TeachingDocumentPanel.tsx';
 
 interface TeacherDashboardViewProps {
   students: LeaderboardEntry[];
@@ -52,6 +54,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [inspectStudent, setInspectStudent] = useState<LeaderboardEntry | null>(null);
   const [solutionGuideOpen, setSolutionGuideOpen] = useState(false);
+  const [curriculumDocOpen, setCurriculumDocOpen] = useState(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [hwTitle, setHwTitle] = useState('');
@@ -156,27 +159,35 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
-            onClick={() => setSolutionGuideOpen(true)}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs sm:text-sm font-bold min-h-[44px]"
+            onClick={() => setCurriculumDocOpen(true)}
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs sm:text-sm font-bold min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <BookOpen className="w-4 h-4" />
-            สมุดเฉลย 100 ด่าน
+            <FileText className="w-4 h-4 shrink-0" />
+            <span>เอกสารการสอน & ข้อสอบ PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSolutionGuideOpen(true)}
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs sm:text-sm font-bold min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>สมุดเฉลย 100 ด่าน</span>
           </button>
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#5658E5] hover:bg-[#4648CC] text-white text-xs sm:text-sm font-bold min-h-[44px]"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#5658E5] hover:bg-[#4648CC] text-white text-xs sm:text-sm font-bold min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            สั่งการบ้านใหม่
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>สั่งการบ้านใหม่</span>
           </button>
           <button
             type="button"
             onClick={exportCsv}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#047857] border border-[#A7F3D0] text-xs sm:text-sm font-semibold min-h-[44px]"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#047857] border border-[#A7F3D0] text-xs sm:text-sm font-semibold min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Download className="w-4 h-4" />
-            ดาวน์โหลด CSV
+            <Download className="w-4 h-4 shrink-0" />
+            <span>ดาวน์โหลด CSV</span>
           </button>
         </div>
       </div>
@@ -638,6 +649,16 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({
         onClose={() => setSolutionGuideOpen(false)}
         onLoadAndJumpToStage={onLoadStageSolution}
       />
+
+      {/* Codebase Audit, Curriculum Lesson Plans & Dual-Edition PDF Exam Suite Modal */}
+      <BaseModal
+        isOpen={curriculumDocOpen}
+        onClose={() => setCurriculumDocOpen(false)}
+        title="รายงานโครงสร้างโค้ด แผนการสอน ใบความรู้ และข้อสอบ PDF (ฉบับครู & นักเรียน)"
+        size="5xl"
+      >
+        <TeachingDocumentPanel defaultEdition="teacher" />
+      </BaseModal>
     </div>
   );
 };

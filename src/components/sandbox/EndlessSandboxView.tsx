@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   CheckCircle2,
+  FileText,
   Infinity as InfinityIcon,
   Layers,
   Play,
@@ -28,6 +29,7 @@ import { soundEngine } from '../../game/sound.ts';
 import { GameBoard } from '../game/GameBoard.tsx';
 import { BlockWorkspace } from '../game/BlockWorkspace.tsx';
 import { CurriculumBlueprintPanel } from './CurriculumBlueprintPanel.tsx';
+import { TeachingDocumentPanel } from './TeachingDocumentPanel.tsx';
 
 interface EndlessSandboxViewProps {
   robotConfig: RobotCosmetics;
@@ -38,7 +40,7 @@ export const EndlessSandboxView: React.FC<EndlessSandboxViewProps> = ({
   robotConfig,
   isTeacher,
 }) => {
-  const [subTab, setSubTab] = useState<'play' | 'blueprint'>('play');
+  const [subTab, setSubTab] = useState<'play' | 'blueprint' | 'pdf_docs'>('play');
   const [selectedChapterId, setSelectedChapterId] = useState<string>(
     CURRICULUM_STAGE_RANGES[1].id
   );
@@ -332,35 +334,49 @@ export const EndlessSandboxView: React.FC<EndlessSandboxViewProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setSubTab('play')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               subTab === 'play'
                 ? 'bg-[#5658E5] text-white shadow-xs'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
             <Play className="w-3.5 h-3.5" />
-            เล่นด่านไร้ขีดจำกัด / สร้างด่าน
+            <span>เล่นด่านไร้ขีดจำกัด / สร้างด่าน</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('blueprint')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               subTab === 'blueprint'
                 ? 'bg-[#5658E5] text-white shadow-xs'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            สรุปแต่ละช่วงด่าน & ปุ่มในเกมทั้งหมด
+            <span>สรุปแต่ละช่วงด่าน & ปุ่มในเกม</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('pdf_docs')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              subTab === 'pdf_docs'
+                ? 'bg-[#5658E5] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>เอกสารการสอน & ข้อสอบ PDF</span>
           </button>
         </div>
       </div>
 
-      {subTab === 'blueprint' ? (
+      {subTab === 'pdf_docs' ? (
+        <TeachingDocumentPanel defaultEdition={isTeacher ? 'teacher' : 'student'} />
+      ) : subTab === 'blueprint' ? (
         <CurriculumBlueprintPanel
           onSelectChapterToPlay={(chapterId) => {
             setSelectedChapterId(chapterId);
