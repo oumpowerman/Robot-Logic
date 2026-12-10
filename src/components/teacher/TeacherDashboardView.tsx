@@ -19,8 +19,12 @@ import { BaseModal } from '../ui/BaseModal.tsx';
 import { RobotSprite } from '../game/RobotSprite.tsx';
 import { TeacherSolutionGuideModal } from '../modals/TeacherSolutionGuideModal.tsx';
 import { TeachingDocumentPanel } from '../sandbox/TeachingDocumentPanel.tsx';
+import { SchoolClassroomManager } from './SchoolClassroomManager.tsx';
+import type { UserProfile } from '../../types/game.ts';
 
 interface TeacherDashboardViewProps {
+  profile?: UserProfile;
+  authFetch?: (url: string, init?: RequestInit) => Promise<any>;
   students: LeaderboardEntry[];
   assignments: HomeworkAssignment[];
   submissions: HomeworkSubmission[];
@@ -42,6 +46,8 @@ interface TeacherDashboardViewProps {
 }
 
 export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({
+  profile,
+  authFetch,
   students,
   assignments,
   submissions,
@@ -191,6 +197,11 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* School Package Quota & Classroom Join Code Manager */}
+      {profile && authFetch && (
+        <SchoolClassroomManager profile={profile} authFetch={authFetch} />
+      )}
 
       {/* 4-Column KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">

@@ -137,6 +137,61 @@ export interface ShopItem {
   badgeText?: string;
 }
 
+export type SchoolPlanTier = 'trial' | 'starter' | 'school' | 'enterprise';
+export type SchoolStatus = 'active' | 'suspended';
+
+export interface SchoolRecord {
+  id: number;
+  code: string;
+  name: string;
+  planTier: SchoolPlanTier;
+  maxClassrooms: number;
+  maxStudents: number;
+  maxTeachers: number;
+  status: SchoolStatus;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  expiresAt: string | null;
+  createdAt: string;
+  classroomCount?: number;
+  studentCount?: number;
+  teacherCount?: number;
+}
+
+export interface SchoolClassroom {
+  id: number;
+  schoolId: number;
+  name: string;
+  gradeLevel: string;
+  joinCode: string;
+  teacherUid: string | null;
+  isActive: boolean;
+  studentCount?: number;
+  createdAt: string;
+}
+
+export interface SchoolInquiry {
+  id: number;
+  schoolName: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  requestedPlan: SchoolPlanTier;
+  estimatedClassrooms: number;
+  message: string;
+  status: 'new' | 'contacted' | 'approved' | 'closed';
+  createdAt: string;
+}
+
+export interface SchoolQuotaSummary {
+  school: SchoolRecord;
+  usedClassrooms: number;
+  usedStudents: number;
+  usedTeachers: number;
+  classrooms: SchoolClassroom[];
+}
+
 export interface UserProfile {
   uid: string;
   email: string;
@@ -153,6 +208,12 @@ export interface UserProfile {
   robotConfig: RobotCosmetics;
   unlockedItems: string[];
   isCloudSynced?: boolean;
+  schoolId?: number;
+  schoolCode?: string;
+  schoolName?: string;
+  planTier?: SchoolPlanTier;
+  classroomId?: number | null;
+  isSchoolAdmin?: boolean;
 }
 
 export interface StageProgressRecord {
@@ -227,6 +288,7 @@ export interface DuelPlayerState {
 
 export interface DuelRoomState {
   roomCode: string;
+  schoolId?: number;
   status: 'waiting' | 'active' | 'finished';
   players: DuelPlayerState[];
   currentRound: number;
@@ -246,4 +308,10 @@ export type AppScreenMode =
   | 'classroom'
   | 'teacher';
 
-export type GameShellState = 'title' | 'playing' | 'paused' | 'gameover';
+export type GameShellState =
+  | 'landing'
+  | 'title'
+  | 'playing'
+  | 'paused'
+  | 'gameover'
+  | 'super_admin';

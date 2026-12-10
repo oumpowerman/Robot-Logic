@@ -283,12 +283,12 @@ export const QUIZ_BANK: QuizQuestion[] = [
     gradeLevel: 'ม.4',
     question: 'เหตุใดการแยกชุดคำสั่งที่ทำซ้ำในหลายตำแหน่งออกมาเป็นฟังก์ชันย่อย (Subroutine / Fn1) จึงช่วยพัฒนาโปรแกรมได้ดีขึ้น?',
     options: [
-      'ช่วยให้โค้ดสั้นลง แก้ไขง่าย และนำกลับมาใช้ซ้ำได้ (Reusability)',
       'ทำให้คอมพิวเตอร์ไม่ต้องใช้หน่วยความจำเลย',
+      'ช่วยให้โค้ดสั้นลง แก้ไขง่าย และนำกลับมาใช้ซ้ำได้ (Reusability)',
       'ทำให้หุ่นยนต์เดินข้ามกำแพงได้ทุกชนิด',
       'ทำให้ไม่ต้องตรวจสอบเงื่อนไขใดๆ ในโปรแกรม',
     ],
-    correctIndex: 0,
+    correctIndex: 1,
     explanation: 'ฟังก์ชันย่อยช่วยให้แบ่งปัญหาใหญ่เป็นโมดูลย่อย (Decomposition) ลดโค้ดซ้ำซ้อนและบำรุงรักษาง่าย',
   },
   {
@@ -296,8 +296,8 @@ export const QUIZ_BANK: QuizQuestion[] = [
     topic: 'ฟังก์ชันและโครงสร้างย่อย',
     gradeLevel: 'ม.4',
     question: 'หากฟังก์ชัน Fn1 มีคำสั่ง 4 บล็อก และใน Main มี Loop วนเรียก Fn1 จำนวน 3 รอบ หุ่นยนต์จะประมวลผลคำสั่งเทียบเท่ากี่คำสั่งย่อย?',
-    options: ['7 คำสั่ง', '12 คำสั่ง', '4 คำสั่ง', '3 คำสั่ง'],
-    correctIndex: 1,
+    options: ['7 คำสั่ง', '4 คำสั่ง', '12 คำสั่ง', '3 คำสั่ง'],
+    correctIndex: 2,
     explanation: 'เรียกใช้ Fn1 (4 คำสั่ง) ทั้งหมด 3 รอบ จะทำงานเทียบเท่า 3 × 4 = 12 คำสั่งย่อย โดยเขียนโค้ดสั้นกว่ามาก',
   },
   {
@@ -306,12 +306,12 @@ export const QUIZ_BANK: QuizQuestion[] = [
     gradeLevel: 'ม.4',
     question: 'คำสั่งเงื่อนไข "ถ้าพบคริสตัลให้เก็บ" (IF_CRYSTAL) เมื่อใช้ร่วมกับฟังก์ชัน Fn1 มีประโยชน์อย่างไร?',
     options: [
-      'ช่วยให้ใช้ Fn1 ชุดเดียวกับเส้นทางที่มีคริสตัลอยู่คนละจุดได้อย่างยืดหยุ่น',
       'ทำให้คริสตัลเพิ่มจำนวนขึ้นสองเท่า',
       'ทำให้หุ่นยนต์หมุนตัว 180 องศาเสมอ',
       'ทำให้ข้ามด่านได้โดยไม่ต้องถึงเส้นชัย',
+      'ช่วยให้ใช้ Fn1 ชุดเดียวกับเส้นทางที่มีคริสตัลอยู่คนละจุดได้อย่างยืดหยุ่น',
     ],
-    correctIndex: 0,
+    correctIndex: 3,
     explanation: 'การผสานเงื่อนไขเข้ากับฟังก์ชันช่วยสร้าง General Solution ที่รองรับสภาพแวดล้อมที่ต่างกันได้',
   },
   {
@@ -320,12 +320,12 @@ export const QUIZ_BANK: QuizQuestion[] = [
     gradeLevel: 'ม.4',
     question: 'ถ้าต้องการให้หุ่นยนต์เดินผ่านทางที่มีหลุมแทรกอยู่แบบไม่สม่ำเสมอ โครงสร้างใดเหมาะสมที่สุด?',
     options: [
-      'ลูป + เงื่อนไขตรวจจับหลุม (ถ้าเจอหลุม -> กระโดด, ไม่งั้น -> เดินหน้า)',
       'สั่งกระโดดอย่างเดียวตั้งแต่ต้นจนจบ',
       'สั่งเดินหน้าอย่างเดียวโดยไม่ตรวจสอบสิ่งกีดขวาง',
+      'ลูป + เงื่อนไขตรวจจับหลุม (ถ้าเจอหลุม -> กระโดด, ไม่งั้น -> เดินหน้า)',
       'เลี้ยวซ้าย 4 ครั้งก่อนเดินหน้า',
     ],
-    correctIndex: 0,
+    correctIndex: 2,
     explanation: 'การใช้เงื่อนไขตรวจสอบสภาพพื้นที่ล่วงหน้าทำให้หุ่นยนต์ตัดสินใจกระโดดหรือเดินได้อย่างแม่นยำ',
   },
   {
@@ -334,12 +334,12 @@ export const QUIZ_BANK: QuizQuestion[] = [
     gradeLevel: 'ม.4',
     question: 'การแก้ปัญหาด้วยแนวคิด Abstraction ในระดับ ม.4 หมายถึงข้อใด?',
     options: [
-      'การซ่อนรายละเอียดขั้นตอนย่อยไว้ในฟังก์ชัน Fn1 เพื่อโฟกัสที่ภาพรวมใน Main',
       'การเขียนคำสั่งทุกบรรทัดต่อกันโดยไม่จัดกลุ่ม',
+      'การซ่อนรายละเอียดขั้นตอนย่อยไว้ในฟังก์ชัน Fn1 เพื่อโฟกัสที่ภาพรวมใน Main',
       'การเพิ่มจำนวนบล็อกให้มากที่สุดเท่าที่ทำได้',
       'การเปลี่ยนสีพื้นหลังของเกม',
     ],
-    correctIndex: 0,
+    correctIndex: 1,
     explanation: 'Abstraction คือการซ่อนรายละเอียดซับซ้อนไว้ภายใต้ชื่อฟังก์ชัน เช่น เรียก Fn1 เพื่อเคลียร์ห้อง 1 ห้อง',
   },
   {
@@ -348,45 +348,304 @@ export const QUIZ_BANK: QuizQuestion[] = [
     gradeLevel: 'ม.5',
     question: 'เมื่อฟังก์ชันหนึ่งเรียกใช้งานตัวเองซ้ำๆ (Recursion) สิ่งใดสำคัญที่สุดเพื่อไม่ให้โปรแกรมค้างตลอดกาล?',
     options: [
-      'ต้องมีกรณีฐาน (Base Case) เพื่อหยุดการเรียกตัวเองเมื่อถึงเงื่อนไขเป้าหมาย',
       'ต้องใช้สีพื้นหลังเป็นสีพาสเทล',
       'ต้องไม่มีคำสั่งเงื่อนไขใดๆ อยู่ในฟังก์ชัน',
+      'ต้องมีกรณีฐาน (Base Case) เพื่อหยุดการเรียกตัวเองเมื่อถึงเงื่อนไขเป้าหมาย',
       'ต้องห้ามใช้คำสั่งเดินหน้าในฟังก์ชัน',
     ],
-    correctIndex: 0,
+    correctIndex: 2,
     explanation: 'ฟังก์ชันแบบเรียกซ้ำ (Recursive Function) ต้องมี Base Case เป็นจุดหยุดเสมอเพื่อป้องกัน Infinite Recursion',
   },
   {
     id: 'q31',
-    topic: 'ตรรกะและอัลกอริทึม',
+    topic: 'ฟังก์ชันและโครงสร้างย่อย',
     gradeLevel: 'ม.5',
     question: 'โครงสร้างข้อมูลใดที่ระบบคอมพิวเตอร์ใช้จัดเก็บลำดับการเรียกฟังก์ชัน (Call Stack) เมื่อ Main เรียก Fn1?',
     options: [
-      'Stack (เข้าทีหลัง ออกก่อน / LIFO)',
       'Queue (เข้าก่อน ออกก่อน / FIFO)',
+      'Stack (เข้าทีหลัง ออกก่อน / LIFO)',
       'Hash Table แบบไม่มีลำดับ',
       'ไฟล์ภาพ Bitmap',
     ],
-    correctIndex: 0,
+    correctIndex: 1,
     explanation: 'Call Stack ทำงานแบบ LIFO เพื่อจำตำแหน่งที่ต้องย้อนกลับมาทำต่อหลังจากฟังก์ชันย่อยทำงานเสร็จ',
   },
   {
     id: 'q32',
     topic: 'ตรรกะและอัลกอริทึม',
     gradeLevel: 'ม.5',
-    question: 'ในโจทย์จำกัดจำนวนบล็อก (Optimization) การใช้ Nested Loop หรือ Fn1 ช่วยลดความซับซ้อนเชิงพื้นที่ของโค้ดจาก O(n) ให้สั้นลงได้อย่างไร?',
+    question: 'ในโจทย์จำกัดจำนวนบล็อก (Optimization) การใช้ Nested Loop หรือ Fn1 ช่วยลดขนาดโค้ดจาก O(n) ให้สั้นลงได้อย่างไร?',
     options: [
-      'รวบรวมแพตเทิร์นที่ซ้ำกันให้เหลือชุดคำสั่งคงที่แล้ววนเรียกซ้ำ',
       'ลบคริสตัลออกจากแผนที่ก่อนเริ่มรัน',
       'เพิ่มคำสั่งที่ไม่ทำงานลงไปท้ายโปรแกรม',
       'เปลี่ยนทิศทางเริ่มต้นของหุ่นยนต์เอง',
+      'รวบรวมแพตเทิร์นที่ซ้ำกันให้เหลือชุดคำสั่งคงที่แล้ววนเรียกซ้ำ',
+    ],
+    correctIndex: 3,
+    explanation: 'การสังเกต Pattern และสร้างฟังก์ชันหรือลูปช่วยให้ขนาดโค้ดคงที่แม้ระยะทางหรือจำนวนห้องเพิ่มขึ้น',
+  },
+  // ======================== คำถามเพิ่มเติมระดับ ม.4 (สสวท. + อ่านบล็อกโค้ดหุ่นยนต์) ========================
+  {
+    id: 'q33',
+    topic: 'เงื่อนไข (If-Else)',
+    gradeLevel: 'ม.4',
+    question: 'ในด่านที่มีสวิตช์ (W) และประตูกล (D) หากหุ่นยนต์ยืนบนช่องสวิตช์แต่ลืมสั่งบล็อก "เก็บ/สับสวิตช์" แล้วเดินตรงไปหาประตู จะเกิดอะไรขึ้น?',
+    options: [
+      'ประตูเปิดให้อัตโนมัติเมื่อหุ่นยนต์เดินผ่านสวิตช์',
+      'สถานะประตูยังคงปิดอยู่ (False) และหุ่นยนต์จะชนประตูล้มเหลว',
+      'หุ่นยนต์จะวาร์ปข้ามประตูไปยังเส้นชัยทันที',
+      'สวิตช์จะเปลี่ยนเป็นคริสตัล 1 เม็ด',
+    ],
+    correctIndex: 1,
+    explanation: 'สวิตช์เปรียบเหมือนตัวแปรสถานะ (State Flag) ที่เปลี่ยนจาก False เป็น True เมื่อสั่ง Action เก็บ/สับสวิตช์บนช่องนั้นเท่านั้น',
+  },
+  {
+    id: 'q34',
+    topic: 'เงื่อนไข (If-Else)',
+    gradeLevel: 'ม.4',
+    question: 'เมื่อหุ่นยนต์หันหน้าไปทางทิศตะวันออก (ขวา) แล้วเดินเข้าพอร์ทัลวาร์ป A เพื่อโผล่ที่พอร์ทัล B ซึ่งมีกำแพงติดอยู่ด้านขวา ควรต่อด้วยบล็อกใดใน Fn1 เพื่อให้เดินต่อได้?',
+    options: [
+      'สั่งเดินหน้าซ้ำ 3 ครั้งทันที',
+      'สั่งเก็บคริสตัลเพื่อทำลายกำแพง',
+      'ใช้เซนเซอร์ตรวจกำแพง (ชนขวา หรือ ชนซ้าย) ก่อนสั่งเคลื่อนที่ต่อ',
+      'สั่งกระโดดข้ามกำแพงทึบ',
+    ],
+    correctIndex: 2,
+    explanation: 'พอร์ทัลวาร์ปจะคงทิศทางเดิมของหุ่นยนต์ไว้ เมื่อโผล่มาเจอกำแพงด้านหน้า การใช้เซนเซอร์ตรวจกำแพงจะช่วยให้หมุนหลบได้อัตโนมัติ',
+  },
+  {
+    id: 'q35',
+    topic: 'ฟังก์ชันและโครงสร้างย่อย',
+    gradeLevel: 'ม.4',
+    question: 'หาก Fn1 คือ [ถ้าหลุม -> ถ้าเพชร] และหุ่นยนต์เรียก Fn1 จำนวน 3 รอบบนทางตรง [ว่าง, หลุม, เพชร, ว่าง, เพชร] หุ่นยนต์จะเคลื่อนที่รวมทั้งหมดกี่ช่อง?',
+    options: [
+      '3 ช่อง เพราะเรียก Fn1 แค่ 3 รอบ',
+      '4 ช่อง เพราะกระโดดข้ามหลุมนับเป็น 2 ช่อง บวกเดินปกติอีก 2 ช่อง',
+      '6 ช่อง เพราะกระโดดทุกครั้ง',
+      '2 ช่อง เพราะหยุดเมื่อเจอเพชรเม็ดแรก',
+    ],
+    correctIndex: 1,
+    explanation: 'รอบที่ 1 เดิน 1 ช่อง (เจอหลุมหน้า) -> รอบที่ 2 "ถ้าหลุม" กระโดดข้าม 2 ช่องลงบนเพชรแล้วเก็บ -> รอบที่ 3 เดินอีก 1 ช่อง รวมเคลื่อนที่ 4 ช่อง',
+  },
+  {
+    id: 'q36',
+    topic: 'ตรรกะและอัลกอริทึม',
+    gradeLevel: 'ม.4',
+    question: 'ตามกฎของเดอมอร์แกน (De Morgan\'s Law) นิพจน์ตรรกะ "NOT (A AND B)" มีค่าความจริงสมมูลกับข้อใด?',
+    options: [
+      '(NOT A) OR (NOT B)',
+      '(NOT A) AND (NOT B)',
+      'A OR B',
+      'NOT (A OR B)',
     ],
     correctIndex: 0,
-    explanation: 'การสังเกต Pattern และสร้างฟังก์ชันหรือลูปช่วยให้ขนาดโค้ดคงที่แม้ระยะทางหรือจำนวนห้องเพิ่มขึ้น',
+    explanation: 'กฎของเดอมอร์แกนระบุว่า นิเสธของ (A AND B) เท่ากับ (NOT A) OR (NOT B) ซึ่งช่วยลดรูปเงื่อนไข if-else ให้เข้าใจง่ายขึ้น',
+  },
+  {
+    id: 'q37',
+    topic: 'ฟังก์ชันและโครงสร้างย่อย',
+    gradeLevel: 'ม.4',
+    question: 'ข้อใดคือหลักการทดสอบโปรแกรม (Edge Case Testing) ที่ดีที่สุดก่อนส่งโค้ดฟังก์ชัน Fn1?',
+    options: [
+      'ทดสอบเฉพาะเส้นทางตรงที่ไม่มีสิ่งกีดขวางเลย',
+      'ทดสอบเฉพาะความยาวของบล็อกโดยไม่ต้องรันจริง',
+      'เปลี่ยนชื่อฟังก์ชันไปเรื่อยๆ จนกว่าจะผ่าน',
+      'ทดสอบกรณีขอบเขต เช่น ทางตัน มุมโค้ง หลุมติดกัน และช่องที่ไม่มีเพชร',
+    ],
+    correctIndex: 3,
+    explanation: 'การทดสอบ Edge Cases ช่วยตรวจจับบั๊กที่อาจซ่อนอยู่ในสถานการณ์พิเศษ เช่น การชนขอบตารางหรือการเก็บช่องว่าง',
+  },
+  // ======================== คำถามเพิ่มเติมระดับ ม.5 (สสวท. + อัลกอริทึม + อ่านโค้ดขั้นสูง) ========================
+  {
+    id: 'q38',
+    topic: 'ตรรกะและอัลกอริทึม',
+    gradeLevel: 'ม.5',
+    question: 'หากข้อมูลเพิ่มขึ้นจาก 1,000 รายการเป็น 1,000,000 รายการ อัลกอริทึมที่มี Time Complexity แบบใดเติบโตช้าที่สุดและเร็วที่สุด?',
+    options: [
+      'O(n²)',
+      'O(n)',
+      'O(log n)',
+      'O(2ⁿ)',
+    ],
+    correctIndex: 2,
+    explanation: 'O(log n) เช่น Binary Search เพิ่มขั้นตอนเพียง ~20 รอบสำหรับข้อมูล 1 ล้านรายการ ในขณะที่ O(n) ต้องตรวจถึง 1 ล้านรอบ',
+  },
+  {
+    id: 'q39',
+    topic: 'ตรรกะและอัลกอริทึม',
+    gradeLevel: 'ม.5',
+    question: 'หากต้องการเขียนโปรแกรมหา "เส้นทางที่สั้นที่สุด" (Shortest Path) จากจุดเริ่ม S ไปยังเส้นชัย G บนแผนที่ตารางที่ทุกช่องมีระยะเท่ากัน ควรใช้อัลกอริทึมและโครงสร้างข้อมูลใด?',
+    options: [
+      'Breadth-First Search (BFS) ร่วมกับ Queue',
+      'Bubble Sort ร่วมกับ Array',
+      'Linear Search ร่วมกับ Stack',
+      'การสุ่มเดินแบบ Random Walk',
+    ],
+    correctIndex: 0,
+    explanation: 'BFS จะสำรวจช่องรอบตัวทีละชั้นระยะทางโดยใช้ Queue (FIFO) จึงการันตีว่าพบเส้นทางที่มีจำนวนก้าวน้อยที่สุดเป็นอันดับแรก',
+  },
+  {
+    id: 'q40',
+    topic: 'วนซ้ำ (Loop)',
+    gradeLevel: 'ม.5',
+    question: 'กำหนด Fn1 = [ชนขวา -> ถ้าหลุม -> ถ้าเพชร] และ Main = วนซ้ำ 4 รอบ [Fn1] หากหุ่นยนต์เริ่มหันเข้าหากำแพงทันทีในรอบแรก จะเกิดขั้นตอนใดในรอบที่ 1?',
+    options: [
+      'หุ่นยนต์ชนกำแพงและจบเกมทันที',
+      'ชนขวาหมุนตัวหลบกำแพง 90° ก่อน จากนั้น "ถ้าหลุม" จึงเดินหรือกระโดดไปในทิศใหม่',
+      'หุ่นยนต์ข้ามคำสั่งทั้ง Fn1 ไปทำรอบที่ 2',
+      'หุ่นยนต์เดินถอยหลัง 1 ช่องอัตโนมัติ',
+    ],
+    correctIndex: 1,
+    explanation: 'คำสั่งทำงานตามลำดับจากบนลงล่างใน Fn1 เมื่อ "ชนขวา" หมุนหุ่นยนต์หลบกำแพงก่อน คำสั่ง "ถ้าหลุม" ถัดมาจะตรวจช่องในทิศใหม่ได้ปลอดภัย',
+  },
+  {
+    id: 'q41',
+    topic: 'ตรรกะและอัลกอริทึม',
+    gradeLevel: 'ม.5',
+    question: 'อัลกอริทึมเรียงลำดับข้อมูลแบบ Merge Sort ใช้แนวคิดแบ่งปัญหาออกเป็นครึ่งหนึ่งแล้วนำผลลัพธ์มารวมกัน เรียกว่าแนวคิดใดและมีความซับซ้อนเท่าใด?',
+    options: [
+      'Brute Force ความซับซ้อน O(n³)',
+      'Greedy Algorithm ความซับซ้อน O(1)',
+      'Divide and Conquer ความซับซ้อน O(n log n)',
+      'Backtracking ความซับซ้อน O(2ⁿ)',
+    ],
+    correctIndex: 2,
+    explanation: 'Merge Sort แบ่งข้อมูลครึ่งต่อครึ่ง (Divide) และผสานกลับแบบเรียงแล้ว (Conquer) ทำให้ทำงานได้คงที่ที่ O(n log n) ในทุกกรณี',
+  },
+  {
+    id: 'q42',
+    topic: 'ตรรกะและอัลกอริทึม',
+    gradeLevel: 'ม.5',
+    question: 'ข้อแตกต่างสำคัญระหว่าง Greedy Algorithm กับ Dynamic Programming ในการวางแผนเส้นทางคือข้อใด?',
+    options: [
+      'Greedy เลือกทางที่ดีที่สุดเฉพาะหน้า ส่วน Dynamic Programming เก็บผลลัพธ์ปัญหาย่อยเพื่อหาคำตอบดีที่สุดรวมทั้งระบบ',
+      'Greedy ใช้ได้เฉพาะกับภาพกราฟิก ส่วน Dynamic Programming ใช้ได้เฉพาะกับข้อความ',
+      'Dynamic Programming ไม่สามารถใช้ลูปหรืออาร์เรย์ได้',
+      'ทั้งสองวิธีให้ผลลัพธ์เหมือนกันทุกปัญหาโดยไม่มีข้อยกเว้น',
+    ],
+    correctIndex: 0,
+    explanation: 'Greedy ตัดสินใจแบบ Local Optimum ซึ่งอาจพลาดคำตอบดีที่สุดรวม ส่วน Dynamic Programming ใช้ Memoization/Tabulation เพื่อหา Global Optimum',
+  },
+  {
+    id: 'q43',
+    topic: 'ฟังก์ชันและโครงสร้างย่อย',
+    gradeLevel: 'ม.5',
+    question: 'เหตุใดระบบรันโค้ดจึงต้องจำกัดความลึกในการเรียกฟังก์ชันซ้อนกัน (Call Depth Limit) เช่น ห้าม Fn1 เรียกตัวเองไม่รู้จบ?',
+    options: [
+      'เพื่อให้หน้าจอเกมแสดงสีได้มากขึ้น',
+      'เพื่อป้องกันปัญหา Stack Overflow ที่หน่วยความจำ Call Stack เต็มจนโปรแกรมล่ม',
+      'เพื่อลดความเร็วในการเดินของหุ่นยนต์ลงครึ่งหนึ่ง',
+      'เพราะภาษาคอมพิวเตอร์ไม่อนุญาตให้มีฟังก์ชันเกิน 1 ตัว',
+    ],
+    correctIndex: 1,
+    explanation: 'ทุกครั้งที่เรียกฟังก์ชันระบบจะจอง Stack Frame หากเรียกซ้ำไม่รู้จบโดยไม่มีเงื่อนไขหยุดจะทำให้ Call Stack เต็มเกิด Stack Overflow',
+  },
+  {
+    id: 'q44',
+    topic: 'ลำดับคำสั่ง',
+    gradeLevel: 'ม.5',
+    question: 'ในด่านที่มีทั้งสวิตช์ (W), พอร์ทัล A→B และประตูกล (D) อยู่หลังพอร์ทัล B แต่ผู้เล่นสั่งเดินเข้าพอร์ทัล A ก่อนสับสวิตช์ ข้อใดวิเคราะห์ปัญหา (Debugging) ได้ถูกต้องที่สุด?',
+    options: [
+      'บล็อกพอร์ทัลเสีย ต้องรีสตาร์ทเครื่องใหม่',
+      'ต้องเพิ่มจำนวนรอบใน Loop ให้มากขึ้นเป็น 10 รอบ',
+      'เกิด Logic Error ด้านลำดับเงื่อนไข (Precondition) ต้องสับสวิตช์เปิดประตูก่อนวาร์ปเข้าพื้นที่ประตูกล',
+      'เกิด Syntax Error จากการตั้งชื่อฟังก์ชัน Fn1',
+    ],
+    correctIndex: 2,
+    explanation: 'โค้ดรันได้โดยไม่พังแต่ผลลัพธ์ไม่ตรงเป้าหมายเพราะลำดับเงื่อนไข (Precondition) ผิดพลาด จัดเป็น Logic Error ที่ต้องปรับลำดับการทำงาน',
   },
 ];
 
+/**
+ * Explicit 1-to-1 checkpoint stage mapping across all 20 quiz-gate stages in Stages 1–100.
+ * Guarantees zero duplicate questions across the entire campaign and matches each stage's grade & mechanics.
+ */
+export const STAGE_CHECKPOINT_QUIZ_MAP: Readonly<Record<number, string>> = {
+  // ม.1 (Stages 1–15)
+  10: 'q1',
+  15: 'q2',
+  // ม.2 (Stages 16–25)
+  20: 'q6',
+  25: 'q10',
+  // ม.3 (Stages 26–40)
+  30: 'q23',
+  35: 'q12',
+  40: 'q20',
+  // ม.4 (Stages 41–70) — 7 distinct checkpoint stages, zero modulo-5 collisions
+  41: 'q25',
+  45: 'q28',
+  50: 'q33',
+  55: 'q34',
+  60: 'q26',
+  65: 'q35',
+  70: 'q29',
+  // ม.5 (Stages 71–100) — 6 distinct checkpoint stages
+  75: 'q31',
+  80: 'q38',
+  85: 'q30',
+  90: 'q39',
+  95: 'q40',
+  100: 'q32',
+};
+
+const QUIZ_BY_ID: ReadonlyMap<string, QuizQuestion> = new Map(
+  QUIZ_BANK.map((q) => [q.id, q])
+);
+
+function hashSeed(input: number): number {
+  let h = (Math.trunc(input) ^ 0x9e3779b9) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function hashString(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Deterministically shuffles the 4 answer choices and updates correctIndex
+ * so correct answers are evenly distributed across positions 0–3 without mutating QUIZ_BANK.
+ */
+export function shuffleQuizOptions(
+  question: QuizQuestion,
+  seed: number
+): QuizQuestion {
+  const indices = question.options.map((_, idx) => idx);
+  let state = hashSeed(seed * 31 + hashString(question.id));
+
+  for (let i = indices.length - 1; i > 0; i--) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    const j = state % (i + 1);
+    const tmp = indices[i];
+    indices[i] = indices[j];
+    indices[j] = tmp;
+  }
+
+  const shuffledOptions = indices.map((origIdx) => question.options[origIdx]);
+  const nextCorrectIndex = indices.indexOf(question.correctIndex);
+
+  return {
+    ...question,
+    options: shuffledOptions,
+    correctIndex: nextCorrectIndex >= 0 ? nextCorrectIndex : 0,
+  };
+}
+
 export function getQuizForStage(stageNumber: number): QuizQuestion {
+  const mappedId = STAGE_CHECKPOINT_QUIZ_MAP[stageNumber];
+  if (mappedId) {
+    const mappedQuiz = QUIZ_BY_ID.get(mappedId);
+    if (mappedQuiz) {
+      return shuffleQuizOptions(mappedQuiz, stageNumber);
+    }
+  }
+
   const targetGrade: QuizQuestion['gradeLevel'] =
     stageNumber <= 15
       ? 'ม.1'
@@ -400,17 +659,19 @@ export function getQuizForStage(stageNumber: number): QuizQuestion {
 
   const matching = QUIZ_BANK.filter((q) => q.gradeLevel === targetGrade);
   const pool = matching.length > 0 ? matching : QUIZ_BANK;
-  return pool[(Math.max(1, stageNumber) - 1) % pool.length];
+  const idx = hashSeed(Math.max(1, stageNumber)) % pool.length;
+  return shuffleQuizOptions(pool[idx], stageNumber);
 }
 
 export function getDuelQuestions(seed: number, count = 5): QuizQuestion[] {
   const pool = [...QUIZ_BANK];
   const selected: QuizQuestion[] = [];
-  let s = Math.abs(seed) || 1337;
+  let s = Math.abs(Math.trunc(seed)) || 1337;
   for (let i = 0; i < count && pool.length > 0; i++) {
-    s = (s * 1664525 + 1013904223) % 4294967296;
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     const idx = s % pool.length;
-    selected.push(pool.splice(idx, 1)[0]);
+    const picked = pool.splice(idx, 1)[0];
+    selected.push(shuffleQuizOptions(picked, seed + i * 97));
   }
   return selected;
 }

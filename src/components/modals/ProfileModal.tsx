@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Cloud, KeyRound, LogIn, LogOut, UserRound } from 'lucide-react';
+import { Building2, Cloud, LogIn, LogOut, UserRound } from 'lucide-react';
 import { BaseModal } from '../ui/BaseModal.tsx';
 import type { UserProfile } from '../../types/game.ts';
 import { RobotSprite } from '../game/RobotSprite.tsx';
+import { getPlanDefinition } from '../../shared/schoolPlans.ts';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -15,13 +16,8 @@ interface ProfileModalProps {
     classroom: string;
     role: 'student' | 'teacher';
   }) => Promise<void>;
-  onSignInClassroom: (params: {
-    username: string;
-    password: string;
-    classroom: string;
-    role: 'student' | 'teacher';
-  }) => Promise<UserProfile>;
-  onSignInGoogle: () => void;
+  onOpenSchoolLogin: () => void;
+  onGoLanding: () => void;
   onLogout: () => void;
 }
 
@@ -31,57 +27,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   isOpen,
   onClose,
   profile,
-  authLoading,
   authError,
   onSaveProfile,
-  onSignInClassroom,
-  onSignInGoogle,
+  onOpenSchoolLogin,
+  onGoLanding,
   onLogout,
 }) => {
   const [name, setName] = useState(profile.displayName);
-  const [password, setPassword] = useState('');
   const [classroom, setClassroom] = useState(profile.classroom);
   const [role, setRole] = useState<'student' | 'teacher'>(profile.role);
   const [saving, setSaving] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      setName(profile.displayName === 'นักเรียน' ? '' : profile.displayName);
+      setName(profile.displayName);
       setClassroom(profile.classroom);
       setRole(profile.role);
-      setLocalError(null);
     }
   }, [isOpen, profile.displayName, profile.classroom, profile.role]);
-
-  const handleClassroomAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    const cleanName = name.trim();
-    if (cleanName.length < 2) {
-      setLocalError('กรุณาตั้งชื่ออย่างน้อย 2 ตัวอักษร');
-      return;
-    }
-    if (password.length < 4) {
-      setLocalError('กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร');
-      return;
-    }
-    setSaving(true);
-    try {
-      await onSignInClassroom({
-        username: cleanName,
-        password,
-        classroom,
-        role,
-      });
-      setPassword('');
-      onClose();
-    } catch {
-      // authError is displayed from hook
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleSubmitProfileUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,139 +63,93 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     }
   };
 
+  const plan = profile.planTier ? getPlanDefinition(profile.planTier) : null;
+
   return (
     <BaseModal
       isOpen={isOpen}
       onClose={onClose}
-      title="ตั้งชื่อและเข้าห้องเรียนออนไลน์"
+      title="ข้อมูลบัญชีและโรงเรียน"
       size="sm"
       compact
     >
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#F4F6FF] border border-[#DCE3FA]">
-          <RobotSprite config={profile.robotConfig} size={42} />
+      <div className="space-y-3">
+        <div className="flex items-center gap-3 p-3 rounded-xl bg-[#F4F6FF] border border-[#DCE3FA]">
+          <RobotSprite config={profile.robotConfig} size={44} />
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-bold text-slate-800 truncate">{profile.displayName}</div>
-            <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 truncate">
-              <Cloud className="w-3 h-3 text-[#5658E5] shrink-0" />
-              <span className="truncate">
-                {profile.isCloudSynced
-                  ? `ออนไลน์ในห้องเรียนแล้ว (${profile.classroom})`
-                  : 'ยังไม่ได้เข้าห้องเรียนออนไลน์'}
-              </span>
+            <div className="text-sm font-bold text-slate-800 truncate">
+              {profile.displayName}
             </div>
+            <div className="text-[11px] text-slate-600 flex items-center gap-1 mt-0.5 truncate">
+              {profile.isCloudSynced ? (
+                <>
+                  <Building2 className="w-3.5 h-3.5 text-[#5658E5] shrink-0" />
+                  <span className="truncate">
+                    {profile.schoolName || 'โรงเรียนในระบบ'}
+                    {profile.schoolCode ? ` (${profile.schoolCode})` : ''}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Cloud className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="truncate">โหมดทดลองเล่นสาธิต (ยังไม่ผูกโรงเรียน)</span>
+                </>
+              )}
+            </div>
+            {profile.isCloudSynced && plan && (
+              <div className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                ห้อง {profile.classroom} · แพ็คเกจ {plan.nameEn} ({plan.nameTh})
+              </div>
+            )}
           </div>
         </div>
 
-        {(localError || authError) && (
+        {authError && (
           <div className="p-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-medium">
-            {localError || authError}
+            {authError}
           </div>
         )}
 
         {!profile.isCloudSynced ? (
-          <>
-            <form onSubmit={handleClassroomAuth} className="space-y-2 pt-1">
-              <div className="text-[11px] font-bold text-[#4338CA]">
-                ตั้งชื่อ + รหัสผ่าน เพื่อออนไลน์เจอกับเพื่อนในห้อง (ไม่ต้องใช้ Google)
-              </div>
-              <div>
-                <label htmlFor="profile-name" className="block text-[11px] font-bold text-slate-700 mb-0.5">
-                  ชื่อเล่น / ชื่อที่ใช้ในห้องเรียน
-                </label>
-                <div className="relative">
-                  <UserRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="profile-name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="เช่น น้องภูมิ ม.1 หรือ ด.ญ.ฟ้า"
-                    maxLength={50}
-                    className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[#D6E0F2] text-xs sm:text-sm"
-                  />
-                </div>
-              </div>
+          <div className="space-y-2.5">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              ขณะนี้คุณกำลังใช้งานโหมดสาธิตในเครื่อง หากต้องการบันทึกคะแนนเข้าห้องเรียนจริงของโรงเรียน
+              กรุณาเข้าสู่ระบบด้วย <strong>Join Code 6 หลัก</strong> หรือ{' '}
+              <strong>รหัสโรงเรียน</strong>
+            </p>
 
-              <div>
-                <label htmlFor="profile-pass" className="block text-[11px] font-bold text-slate-700 mb-0.5">
-                  รหัสผ่าน (4 ตัวขึ้นไป ใช้ล็อกอินเครื่องอื่นได้)
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="profile-pass"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="ตั้งรหัสผ่านอย่างน้อย 4 ตัว"
-                    maxLength={40}
-                    className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-[#D6E0F2] text-xs sm:text-sm"
-                  />
-                </div>
-              </div>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSchoolLogin();
+              }}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#5658E5] hover:bg-[#4648CC] text-white font-bold text-xs sm:text-sm min-h-[40px]"
+            >
+              <LogIn className="w-4 h-4" />
+              เข้าสู่ระบบโรงเรียน / กรอก Join Code
+            </button>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label htmlFor="profile-class" className="block text-[11px] font-bold text-slate-700 mb-0.5">
-                    ห้องเรียน
-                  </label>
-                  <select
-                    id="profile-class"
-                    value={classroom}
-                    onChange={(e) => setClassroom(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-[#D6E0F2] text-xs sm:text-sm bg-white"
-                  >
-                    {CLASSROOMS.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="profile-role" className="block text-[11px] font-bold text-slate-700 mb-0.5">
-                    บทบาท
-                  </label>
-                  <select
-                    id="profile-role"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value === 'teacher' ? 'teacher' : 'student')}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-[#D6E0F2] text-xs sm:text-sm bg-white"
-                  >
-                    <option value="student">นักเรียน ม.1–ม.5</option>
-                    <option value="teacher">คุณครูผู้สอน</option>
-                  </select>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={saving || authLoading}
-                className="w-full py-2 rounded-xl bg-[#5658E5] hover:bg-[#4648CC] text-white font-bold text-xs sm:text-sm min-h-[38px]"
-              >
-                {saving || authLoading ? 'กำลังเข้าห้องเรียน...' : 'เข้าห้องเรียนออนไลน์ด้วยชื่อ + รหัสผ่าน'}
-              </button>
-            </form>
-
-            <div className="pt-2 border-t border-[#EEF2FA] flex items-center justify-between gap-2">
-              <button
-                type="button"
-                disabled={authLoading}
-                onClick={onSignInGoogle}
-                className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xl bg-[#F8FAFF] hover:bg-[#EEF2FF] text-slate-700 border border-[#D6E0F2] font-semibold text-xs min-h-[36px]"
-              >
-                <LogIn className="w-3.5 h-3.5 text-[#5658E5]" />
-                หรือใช้บัญชี Google
-              </button>
-            </div>
-          </>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onGoLanding();
+              }}
+              className="w-full py-2 px-3 rounded-xl bg-[#F3F6FD] hover:bg-[#E5ECFA] text-slate-700 font-semibold text-xs min-h-[36px]"
+            >
+              กลับหน้าแรกและดูแพ็คเกจโรงเรียน
+            </button>
+          </div>
         ) : (
           <>
-            <form onSubmit={handleSubmitProfileUpdate} className="space-y-2.5 pt-1">
+            <form onSubmit={handleSubmitProfileUpdate} className="space-y-2.5">
               <div>
-                <label htmlFor="profile-name-edit" className="block text-[11px] font-bold text-slate-700 mb-1">
-                  ชื่อที่แสดงในห้องเรียน
+                <label
+                  htmlFor="profile-name-edit"
+                  className="block text-[11px] font-bold text-slate-700 mb-1"
+                >
+                  ชื่อที่แสดงในโรงเรียน
                 </label>
                 <div className="relative">
                   <UserRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -249,15 +166,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label htmlFor="profile-class-edit" className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label
+                    htmlFor="profile-class-edit"
+                    className="block text-[11px] font-bold text-slate-700 mb-1"
+                  >
                     ห้องเรียน
                   </label>
                   <select
                     id="profile-class-edit"
-                    value={classroom}
+                    value={CLASSROOMS.includes(classroom) ? classroom : CLASSROOMS[0]}
                     onChange={(e) => setClassroom(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded-xl border border-[#D6E0F2] text-xs sm:text-sm bg-white"
                   >
+                    {!CLASSROOMS.includes(classroom) && (
+                      <option value={classroom}>{classroom}</option>
+                    )}
                     {CLASSROOMS.map((c) => (
                       <option key={c} value={c}>
                         {c}
@@ -266,18 +189,19 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="profile-role-edit" className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label
+                    htmlFor="profile-role-edit"
+                    className="block text-[11px] font-bold text-slate-700 mb-1"
+                  >
                     บทบาท
                   </label>
-                  <select
+                  <input
                     id="profile-role-edit"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value === 'teacher' ? 'teacher' : 'student')}
-                    className="w-full px-2.5 py-1.5 rounded-xl border border-[#D6E0F2] text-xs sm:text-sm bg-white"
-                  >
-                    <option value="student">นักเรียน ม.1–ม.5</option>
-                    <option value="teacher">คุณครูผู้สอน</option>
-                  </select>
+                    type="text"
+                    readOnly
+                    value={role === 'teacher' ? 'คุณครูผู้สอน' : 'นักเรียน'}
+                    className="w-full px-2.5 py-1.5 rounded-xl border border-[#E2E8F5] bg-slate-50 text-slate-600 text-xs sm:text-sm"
+                  />
                 </div>
               </div>
 
@@ -290,14 +214,29 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </button>
             </form>
 
-            <button
-              type="button"
-              onClick={onLogout}
-              className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#FFF1F2] hover:bg-[#FFE4E6] text-rose-700 font-semibold text-xs min-h-[36px]"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              ออกจากระบบบัญชีออนไลน์
-            </button>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onGoLanding();
+                }}
+                className="py-2 px-3 rounded-xl bg-[#F3F6FD] hover:bg-[#E5ECFA] text-slate-700 font-semibold text-xs min-h-[36px]"
+              >
+                หน้าหลักแพลตฟอร์ม
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onLogout();
+                  onClose();
+                }}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#FFF1F2] hover:bg-[#FFE4E6] text-rose-700 font-semibold text-xs min-h-[36px]"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                ออกจากระบบ
+              </button>
+            </div>
           </>
         )}
       </div>

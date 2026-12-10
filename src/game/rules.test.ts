@@ -166,3 +166,55 @@ test('direction helpers and duel question deck are deterministic', () => {
   assert.equal(rewards.stars, 3);
   assert.equal(rewards.scoreEarned, 260);
 });
+
+test('all checkpoint quiz gates across stages 1-100 have 100% unique questions and balanced A-D answer indices', () => {
+  const seenIds = new Map<string, number>();
+  const answerCounts = [0, 0, 0, 0];
+  let quizStageCount = 0;
+
+  for (let stageNum = 1; stageNum <= 100; stageNum++) {
+    const stage = getStage(stageNum);
+    if (!stage.quizQuestion) continue;
+    quizStageCount++;
+
+    const q = stage.quizQuestion;
+    assert.ok(
+      !seenIds.has(q.id),
+      `Duplicate quiz ${q.id} detected on Stage ${stageNum} (already used on Stage ${seenIds.get(q.id)})`
+    );
+    seenIds.set(q.id, stageNum);
+
+    assert.equal(q.options.length, 4, `Stage ${stageNum} quiz must have 4 options`);
+    assert.ok(
+      q.correctIndex >= 0 && q.correctIndex < 4,
+      `Stage ${stageNum} quiz has invalid correctIndex ${q.correctIndex}`
+    );
+    assert.ok(q.options[q.correctIndex].length > 0);
+    answerCounts[q.correctIndex]++;
+
+    const expectedGrade =
+      stageNum <= 15
+        ? 'ม.1'
+        : stageNum <= 25
+          ? 'ม.2'
+          : stageNum <= 40
+            ? 'ม.3'
+            : stageNum <= 70
+              ? 'ม.4'
+              : 'ม.5';
+    assert.equal(
+      q.gradeLevel,
+      expectedGrade,
+      `Stage ${stageNum} expected ${expectedGrade} quiz, got ${q.gradeLevel}`
+    );
+  }
+
+  assert.equal(quizStageCount, 20, 'Expected 20 checkpoint quiz stages across 1-100');
+  for (let idx = 0; idx < 4; idx++) {
+    assert.ok(
+      answerCounts[idx] >= 2,
+      `Answer option index ${idx} appeared only ${answerCounts[idx]} times across 20 checkpoints: ${JSON.stringify(answerCounts)}`
+    );
+  }
+});
+

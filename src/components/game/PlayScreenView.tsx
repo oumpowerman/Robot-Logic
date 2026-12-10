@@ -25,6 +25,7 @@ interface PlayScreenViewProps {
   isRunning: boolean;
   activeBlockId: string | null;
   isTeacher?: boolean;
+  isAdFree?: boolean;
   onChangeProgram: (program: CodeBlock[]) => void;
   onChangeFn1Program: (program: CodeBlock[]) => void;
   onLoadTeacherSolution?: () => void;
@@ -49,6 +50,7 @@ export const PlayScreenView: React.FC<PlayScreenViewProps> = ({
   isRunning,
   activeBlockId,
   isTeacher,
+  isAdFree,
   onChangeProgram,
   onChangeFn1Program,
   onLoadTeacherSolution,
@@ -90,6 +92,7 @@ export const PlayScreenView: React.FC<PlayScreenViewProps> = ({
             stageNumber={stage.stageNumber}
             isDaily={stage.isDaily}
             isTeacher={isTeacher}
+            isAdFree={isAdFree}
             allowedBlocks={stage.allowedBlocks}
             program={program}
             fn1Program={fn1Program}

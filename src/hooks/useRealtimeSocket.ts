@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatMessage, DuelRoomState, RobotCosmetics } from '../types/game.ts';
+import { wsUrl } from '../lib/apiBase.ts';
 
 export interface OpenDuelSummary {
   roomCode: string;
@@ -14,6 +15,8 @@ interface UseRealtimeOptions {
   displayName: string;
   classroom: string;
   role: 'student' | 'teacher';
+  sessionToken?: string | null;
+  schoolId?: number;
   onLeaderboardUpdated: () => void;
   onChatMessage: (msg: ChatMessage) => void;
 }
@@ -57,10 +60,9 @@ export function useRealtimeSocket(opts: UseRealtimeOptions) {
 
     const connect = () => {
       if (closed) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       let ws: WebSocket;
       try {
-        ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+        ws = new WebSocket(wsUrl('/ws'));
       } catch {
         startFallbackPolling();
         return;
@@ -79,6 +81,7 @@ export function useRealtimeSocket(opts: UseRealtimeOptions) {
           JSON.stringify({
             type: 'presence:identify',
             uid: optsRef.current.uid,
+            token: optsRef.current.sessionToken ?? undefined,
             displayName: optsRef.current.displayName,
             classroom: optsRef.current.classroom,
             role: optsRef.current.role,
@@ -118,7 +121,6 @@ export function useRealtimeSocket(opts: UseRealtimeOptions) {
         setConnected(false);
         if (closed) return;
         consecutiveFailures += 1;
-        // On serverless hosts (e.g. Vercel) without persistent /ws, switch cleanly to HTTP polling
         if (!hasEverOpened && consecutiveFailures >= 2) {
           startFallbackPolling();
           return;
@@ -141,11 +143,20 @@ export function useRealtimeSocket(opts: UseRealtimeOptions) {
     sendPayload({
       type: 'presence:identify',
       uid: opts.uid,
+      token: opts.sessionToken ?? undefined,
       displayName: opts.displayName,
       classroom: opts.classroom,
       role: opts.role,
     });
-  }, [opts.uid, opts.displayName, opts.classroom, opts.role, sendPayload]);
+  }, [
+    opts.uid,
+    opts.sessionToken,
+    opts.schoolId,
+    opts.displayName,
+    opts.classroom,
+    opts.role,
+    sendPayload,
+  ]);
 
   const joinChatGroup = useCallback(
     (groupId: string) => {

@@ -11,9 +11,13 @@ import type {
 } from './types/game.ts';
 import { getDailyChallengeStage, getStage, getTodayDateKey } from './game/stages.ts';
 import { soundEngine } from './game/sound.ts';
+import { isAdFreePlan } from './shared/schoolPlans.ts';
 import { useAuthSync } from './hooks/useAuthSync.ts';
 import { useRealtimeSocket } from './hooks/useRealtimeSocket.ts';
 import { useStageExecution } from './hooks/useStageExecution.ts';
+import { SchoolLandingPage } from './components/marketing/SchoolLandingPage.tsx';
+import { SuperAdminConsole } from './components/admin/SuperAdminConsole.tsx';
+import { SchoolAuthModal } from './components/modals/SchoolAuthModal.tsx';
 import { TitleScreen } from './components/game/TitleScreen.tsx';
 import { GameHudBar, MobileBottomNav } from './components/game/GameHudBar.tsx';
 import { PlayScreenView } from './components/game/PlayScreenView.tsx';
@@ -30,6 +34,18 @@ import { EndlessSandboxView } from './components/sandbox/EndlessSandboxView.tsx'
 import { TapFeedbackLayer } from './components/common/TapFeedbackLayer.tsx';
 import { OfflineIndicator } from './components/common/PWAInstallButton.tsx';
 
+function getInitialShellState(): GameShellState {
+  if (typeof window === 'undefined') return 'landing';
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('admin') === '1' || window.location.pathname === '/admin') {
+    return 'super_admin';
+  }
+  if (params.get('autostart') === '1') {
+    return 'playing';
+  }
+  return 'landing';
+}
+
 export default function App() {
   const {
     profile,
@@ -38,24 +54,23 @@ export default function App() {
     setStageProgressMap,
     authLoading,
     authError,
+    sessionToken,
     signInWithGoogle,
+    joinByClassroomCode,
     signInWithClassroom,
+    registerTrialSchool,
     logout,
     authFetch,
   } = useAuthSync();
 
-  const initialAutoStart = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('autostart') === '1';
-  }, []);
-
-  const [shellState, setShellState] = useState<GameShellState>(
-    initialAutoStart ? 'playing' : 'title'
-  );
+  const [shellState, setShellState] = useState<GameShellState>(getInitialShellState);
   const [screenMode, setScreenMode] = useState<AppScreenMode>('play');
-  const [currentStageNumber, setCurrentStageNumber] = useState<number>(() => profile.highestStage || 1);
+  const [currentStageNumber, setCurrentStageNumber] = useState<number>(
+    () => profile.highestStage || 1
+  );
   const lastUidRef = useRef<string>(profile.uid);
   const didInitialCloudSyncRef = useRef<boolean>(Boolean(profile.isCloudSynced));
+
   useEffect(() => {
     const uidChanged = lastUidRef.current !== profile.uid;
     const justHydratedCloud =
@@ -81,11 +96,16 @@ export default function App() {
     profile.role,
     currentStageNumber,
   ]);
+
   const [muted, setMuted] = useState(false);
 
   // Modals
   const [stageMapOpen, setStageMapOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [schoolAuthOpen, setSchoolAuthOpen] = useState(false);
+  const [schoolAuthInitialTab, setSchoolAuthInitialTab] = useState<'student' | 'school'>(
+    'student'
+  );
   const [outcomeMode, setOutcomeMode] = useState<'victory' | 'failed' | 'paused' | null>(null);
   const [quizModalOpen, setQuizModalOpen] = useState(false);
 
@@ -139,7 +159,7 @@ export default function App() {
 
   const mainRef = useRef<HTMLElement | null>(null);
 
-  // Shared Classroom & Cloud Data
+  // Tenant-Isolated Classroom & Cloud Data (Empty when unauthenticated / demo mode!)
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [assignments, setAssignments] = useState<HomeworkAssignment[]>([]);
   const [submissions, setSubmissions] = useState<HomeworkSubmission[]>([]);
@@ -167,6 +187,7 @@ export default function App() {
         shellState === 'playing' &&
         !stageMapOpen &&
         !profileOpen &&
+        !schoolAuthOpen &&
         !quizModalOpen &&
         !outcomeMode
       ) {
@@ -176,13 +197,19 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shellState, stageMapOpen, profileOpen, quizModalOpen, outcomeMode]);
+  }, [shellState, stageMapOpen, profileOpen, schoolAuthOpen, quizModalOpen, outcomeMode]);
 
-  const fetchBootstrapData = useCallback(async () => {
+  // Load strictly school-scoped bootstrap data ONLY when authenticated to a school
+  const fetchSchoolBootstrapData = useCallback(async () => {
+    if (!profile.isCloudSynced) {
+      setLeaderboard([]);
+      setAssignments([]);
+      setSubmissions([]);
+      setChatByGroup({});
+      return;
+    }
     try {
-      const res = await fetch('/api/public/bootstrap');
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await authFetch('/api/school/bootstrap');
       if (Array.isArray(data.leaderboard)) setLeaderboard(data.leaderboard);
       if (Array.isArray(data.assignments)) setAssignments(data.assignments);
       if (Array.isArray(data.submissions)) setSubmissions(data.submissions);
@@ -190,13 +217,13 @@ export default function App() {
         setChatByGroup(data.chatByGroup);
       }
     } catch (err) {
-      console.error('Bootstrap error:', err);
+      console.error('School bootstrap error:', err);
     }
-  }, []);
+  }, [authFetch, profile.isCloudSynced]);
 
   useEffect(() => {
-    fetchBootstrapData();
-  }, [fetchBootstrapData]);
+    void fetchSchoolBootstrapData();
+  }, [fetchSchoolBootstrapData, profile.schoolId]);
 
   const handleIncomingChat = useCallback((msg: ChatMessage) => {
     setChatByGroup((prev) => {
@@ -211,11 +238,13 @@ export default function App() {
     displayName: profile.displayName,
     classroom: profile.classroom,
     role: profile.role,
-    onLeaderboardUpdated: fetchBootstrapData,
+    sessionToken,
+    schoolId: profile.schoolId,
+    onLeaderboardUpdated: fetchSchoolBootstrapData,
     onChatMessage: handleIncomingChat,
   });
 
-  // Merge local guest profile into leaderboard display so points visibly update immediately
+  // Merge local profile into school leaderboard display
   const combinedLeaderboard = useMemo(() => {
     const exists = leaderboard.some((e) => e.uid === profile.uid);
     const list = exists
@@ -253,24 +282,29 @@ export default function App() {
     return [...list].sort((a, b) => b.totalScore - a.totalScore);
   }, [leaderboard, profile]);
 
+  const handleJoinByCode = useCallback(
+    async (params: { joinCode: string; username: string; password: string }) => {
+      const synced = await joinByClassroomCode(params);
+      if (synced.highestStage >= 1) setCurrentStageNumber(synced.highestStage);
+      return synced;
+    },
+    [joinByClassroomCode]
+  );
+
   const handleClassroomSignIn = useCallback(
     async (params: {
+      schoolCode?: string;
       username: string;
       password: string;
       classroom: string;
       role: 'student' | 'teacher';
     }) => {
       const synced = await signInWithClassroom(params);
-      if (synced.highestStage >= 1) {
-        setCurrentStageNumber(synced.highestStage);
-      }
-      void fetchBootstrapData();
+      if (synced.highestStage >= 1) setCurrentStageNumber(synced.highestStage);
       return synced;
     },
-    [signInWithClassroom, fetchBootstrapData]
+    [signInWithClassroom]
   );
-
-
 
   const handleBuyOrEquipItem = async (item: ShopItem) => {
     const owned = item.price === 0 || profile.unlockedItems.includes(item.id);
@@ -278,7 +312,7 @@ export default function App() {
       throw new Error('เหรียญดาวไม่เพียงพอ ลองผ่านด่านหรือทำชาเลนจ์รายวันเพิ่มนะ!');
     }
 
-    let nextConfig: RobotCosmetics = { ...profile.robotConfig };
+    const nextConfig: RobotCosmetics = { ...profile.robotConfig };
     if (item.category === 'chassis') nextConfig.chassis = item.value as RobotCosmetics['chassis'];
     if (item.category === 'hat') nextConfig.hat = item.value as RobotCosmetics['hat'];
     if (item.category === 'visor') nextConfig.visor = item.value as RobotCosmetics['visor'];
@@ -335,24 +369,19 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({
           message: text,
-          senderName: profile.displayName,
-          senderRole: profile.role,
         }),
       });
       return;
     }
-    const sentViaWs = realtime.sendLiveChat(groupId, text);
-    if (!sentViaWs) {
-      handleIncomingChat({
-        id: `local-${Date.now()}`,
-        groupId,
-        senderUid: profile.uid,
-        senderName: profile.displayName,
-        senderRole: profile.role,
-        message: text,
-        createdAt: new Date().toISOString(),
-      });
-    }
+    handleIncomingChat({
+      id: `local-${Date.now()}`,
+      groupId,
+      senderUid: profile.uid,
+      senderName: profile.displayName,
+      senderRole: profile.role,
+      message: text,
+      createdAt: new Date().toISOString(),
+    });
   };
 
   const handleSubmitHomework = async (payload: {
@@ -365,11 +394,7 @@ export default function App() {
     if (profile.isCloudSynced) {
       const res = await authFetch(`/api/homework/${payload.assignmentId}/submit`, {
         method: 'POST',
-        body: JSON.stringify({
-          ...payload,
-          studentName: profile.displayName,
-          classroom: profile.classroom,
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.submission) {
         setSubmissions((prev) => [res.submission, ...prev]);
@@ -406,10 +431,7 @@ export default function App() {
     if (profile.isCloudSynced) {
       const res = await authFetch('/api/homework', {
         method: 'POST',
-        body: JSON.stringify({
-          ...payload,
-          teacherName: profile.displayName,
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.assignment) setAssignments((prev) => [res.assignment, ...prev]);
       return;
@@ -431,13 +453,16 @@ export default function App() {
     teacherFeedback: string;
   }) => {
     if (profile.isCloudSynced) {
-      const res = await authFetch(`/api/homework/submissions/${payload.submissionId}/grade`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          grade: payload.grade,
-          teacherFeedback: payload.teacherFeedback,
-        }),
-      });
+      const res = await authFetch(
+        `/api/homework/submissions/${payload.submissionId}/grade`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            grade: payload.grade,
+            teacherFeedback: payload.teacherFeedback,
+          }),
+        }
+      );
       if (res.submission) {
         setSubmissions((prev) =>
           prev.map((s) => (s.id === res.submission.id ? res.submission : s))
@@ -449,13 +474,82 @@ export default function App() {
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === payload.submissionId
-          ? { ...s, status: 'graded', grade: payload.grade, teacherFeedback: payload.teacherFeedback }
+          ? {
+              ...s,
+              status: 'graded',
+              grade: payload.grade,
+              teacherFeedback: payload.teacherFeedback,
+            }
           : s
       )
     );
   };
 
-  // Render Title Screen
+  const handleLogoutAndReset = async () => {
+    await logout();
+    setLeaderboard([]);
+    setAssignments([]);
+    setSubmissions([]);
+    setChatByGroup({});
+    setShellState('landing');
+  };
+
+  // Super Admin Console Shell
+  if (shellState === 'super_admin') {
+    return (
+      <SuperAdminConsole
+        onBackToLanding={() => {
+          setShellState('landing');
+        }}
+      />
+    );
+  }
+
+  // Commercial B2B School Landing Page Shell
+  if (shellState === 'landing') {
+    return (
+      <>
+        <SchoolLandingPage
+          profile={profile}
+          authLoading={authLoading}
+          onEnterDemo={() => {
+            soundEngine.playClick();
+            setScreenMode('play');
+            setShellState('playing');
+          }}
+          onOpenSchoolLogin={(initialTab = 'student') => {
+            setSchoolAuthInitialTab(initialTab);
+            setSchoolAuthOpen(true);
+          }}
+          onRegisterTrialSchool={registerTrialSchool}
+          onEnterSchoolDashboard={() => {
+            soundEngine.playClick();
+            setScreenMode(profile.role === 'teacher' ? 'teacher' : 'play');
+            setShellState('playing');
+          }}
+          onOpenSuperAdmin={() => {
+            setShellState('super_admin');
+          }}
+        />
+        <SchoolAuthModal
+          isOpen={schoolAuthOpen}
+          initialTab={schoolAuthInitialTab}
+          authLoading={authLoading}
+          authError={authError}
+          onClose={() => setSchoolAuthOpen(false)}
+          onJoinByCode={handleJoinByCode}
+          onSignInSchool={handleClassroomSignIn}
+          onSignInGoogle={signInWithGoogle}
+          onSuccess={(loggedInProfile) => {
+            setScreenMode(loggedInProfile.role === 'teacher' ? 'teacher' : 'play');
+            setShellState('playing');
+          }}
+        />
+      </>
+    );
+  }
+
+  // Render Title Screen (when returning from game pause)
   if (shellState === 'title') {
     return (
       <TitleScreen
@@ -482,8 +576,10 @@ export default function App() {
     if (mainRef.current) mainRef.current.scrollTop = 0;
   };
 
+  const paidSchoolAdFree = profile.isCloudSynced && isAdFreePlan(profile.planTier);
+
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-[#F7F9FF] overflow-hidden">
+    <div className="h-[100dvh] w-full flex flex-col bg-[#F7F9FF] overflow-hidden pt-safe">
       {/* Unified Perimeter Game Shell Dock */}
       <GameHudBar
         mode={screenMode}
@@ -537,6 +633,7 @@ export default function App() {
             onRun={() => executeSimulation(unlockedQuizGates)}
             onReset={() => resetBoardToStage(activeStage, false)}
             isTeacher={profile.role === 'teacher'}
+            isAdFree={paidSchoolAdFree}
             onLoadTeacherSolution={() =>
               loadTeacherSolution(activeStage.isDaily ? 'daily' : activeStage.stageNumber)
             }
@@ -608,6 +705,8 @@ export default function App() {
 
         {screenMode === 'teacher' && (
           <TeacherDashboardView
+            profile={profile}
+            authFetch={authFetch}
             students={combinedLeaderboard}
             assignments={assignments}
             submissions={submissions}
@@ -630,7 +729,7 @@ export default function App() {
       {/* Mobile Bottom Thumb-Zone Navigation */}
       <MobileBottomNav mode={screenMode} onChangeMode={handleChangeMode} />
 
-      {/* Portal-Rendered Modals (All Wrapped in BaseModal + Framer Motion) */}
+      {/* Portal-Rendered Modals */}
       <StageMapModal
         isOpen={stageMapOpen}
         onClose={() => setStageMapOpen(false)}
@@ -670,7 +769,7 @@ export default function App() {
         }}
         onGoTitle={() => {
           setOutcomeMode(null);
-          setShellState('title');
+          setShellState('landing');
         }}
         onOpenHomeworkSubmit={() => {
           setOutcomeMode(null);
@@ -686,9 +785,27 @@ export default function App() {
         authLoading={authLoading}
         authError={authError}
         onSaveProfile={handleSaveProfile}
-        onSignInClassroom={handleClassroomSignIn}
+        onOpenSchoolLogin={() => {
+          setSchoolAuthInitialTab('student');
+          setSchoolAuthOpen(true);
+        }}
+        onGoLanding={() => setShellState('landing')}
+        onLogout={handleLogoutAndReset}
+      />
+
+      <SchoolAuthModal
+        isOpen={schoolAuthOpen}
+        initialTab={schoolAuthInitialTab}
+        authLoading={authLoading}
+        authError={authError}
+        onClose={() => setSchoolAuthOpen(false)}
+        onJoinByCode={handleJoinByCode}
+        onSignInSchool={handleClassroomSignIn}
         onSignInGoogle={signInWithGoogle}
-        onLogout={logout}
+        onSuccess={(loggedInProfile) => {
+          setScreenMode(loggedInProfile.role === 'teacher' ? 'teacher' : 'play');
+          setShellState('playing');
+        }}
       />
 
       <TapFeedbackLayer />

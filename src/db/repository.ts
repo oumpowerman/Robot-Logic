@@ -6,14 +6,13 @@ import {
   homeworkAssignments,
   homeworkSubmissions,
   rewardRedemptions,
+  schools,
   stageProgress,
   users,
 } from './schema.ts';
-import type { RobotCosmetics, UserProfile } from '../types/game.ts';
-import {
-  hashClassroomPassword,
-  verifyClassroomPassword,
-} from '../middleware/auth.ts';
+import type { RobotCosmetics, SchoolPlanTier, UserProfile } from '../types/game.ts';
+import { isValidPlanTier } from '../shared/schoolPlans.ts';
+import { ensureDefaultDemoSchool } from './schoolRepository.ts';
 
 const DEFAULT_ROBOT: RobotCosmetics = {
   chassis: 'mint',
@@ -30,7 +29,16 @@ function safeParseJson<T>(raw: string, fallback: T): T {
   }
 }
 
-export function mapDbUserToProfile(row: typeof users.$inferSelect): UserProfile {
+export function mapDbUserToProfile(
+  row: typeof users.$inferSelect,
+  school?: typeof schools.$inferSelect | null
+): UserProfile {
+  const planTier: SchoolPlanTier | undefined = school
+    ? isValidPlanTier(school.planTier)
+      ? school.planTier
+      : 'trial'
+    : undefined;
+
   return {
     uid: row.uid,
     email: row.email,
@@ -51,6 +59,51 @@ export function mapDbUserToProfile(row: typeof users.$inferSelect): UserProfile 
       'trail_spark',
     ]),
     isCloudSynced: true,
+    schoolId: row.schoolId ?? school?.id ?? undefined,
+    schoolCode: school?.code,
+    schoolName: school?.name,
+    planTier,
+    classroomId: row.classroomId ?? null,
+    isSchoolAdmin: row.isSchoolAdmin ?? false,
+  };
+}
+
+async function fetchSchoolForUser(schoolId?: number | null) {
+  if (!schoolId) return null;
+  const rows = await db
+    .select()
+    .from(schools)
+    .where(eq(schools.id, schoolId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function resolveUserSchoolContext(uid: string): Promise<{
+  userRow: typeof users.$inferSelect;
+  schoolRow: typeof schools.$inferSelect;
+  profile: UserProfile;
+} | null> {
+  const rows = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
+  const userRow = rows[0];
+  if (!userRow) return null;
+
+  let schoolRow = await fetchSchoolForUser(userRow.schoolId);
+  if (!schoolRow) {
+    schoolRow = await ensureDefaultDemoSchool();
+    if (schoolRow) {
+      await db
+        .update(users)
+        .set({ schoolId: schoolRow.id })
+        .where(eq(users.uid, uid));
+      userRow.schoolId = schoolRow.id;
+    }
+  }
+  if (!schoolRow) return null;
+
+  return {
+    userRow,
+    schoolRow,
+    profile: mapDbUserToProfile(userRow, schoolRow),
   };
 }
 
@@ -58,6 +111,7 @@ export async function upsertUserProfile(params: {
   uid: string;
   email: string;
   displayName: string;
+  schoolId?: number;
 }) {
   try {
     const existing = await db
@@ -67,154 +121,49 @@ export async function upsertUserProfile(params: {
       .limit(1);
 
     if (existing.length > 0) {
+      let schoolId = existing[0].schoolId ?? params.schoolId ?? null;
+      if (!schoolId) {
+        const demo = await ensureDefaultDemoSchool();
+        schoolId = demo?.id ?? null;
+      }
       const updated = await db
         .update(users)
         .set({
           email: params.email,
+          schoolId,
           updatedAt: new Date(),
         })
         .where(eq(users.uid, params.uid))
         .returning();
-      return mapDbUserToProfile(updated[0]);
+      const schoolRow = await fetchSchoolForUser(updated[0].schoolId);
+      return mapDbUserToProfile(updated[0], schoolRow);
+    }
+
+    let targetSchoolId = params.schoolId ?? null;
+    if (!targetSchoolId) {
+      const demo = await ensureDefaultDemoSchool();
+      targetSchoolId = demo?.id ?? null;
     }
 
     const inserted = await db
       .insert(users)
       .values({
         uid: params.uid,
+        schoolId: targetSchoolId,
         email: params.email,
-        displayName: params.displayName || params.email.split('@')[0] || 'นักโค้ดรุ่นใหม่',
+        displayName:
+          params.displayName || params.email.split('@')[0] || 'นักโค้ดรุ่นใหม่',
       })
       .onConflictDoUpdate({
         target: users.uid,
         set: { email: params.email, updatedAt: new Date() },
       })
       .returning();
-    return mapDbUserToProfile(inserted[0]);
+    const schoolRow = await fetchSchoolForUser(inserted[0].schoolId);
+    return mapDbUserToProfile(inserted[0], schoolRow);
   } catch (error) {
     console.error('Database upsertUserProfile failed:', error);
     throw new Error('ไม่สามารถซิงค์ข้อมูลบัญชีผู้ใช้ได้ในขณะนี้', { cause: error });
-  }
-}
-
-const inMemoryClassroomUsers = new Map<
-  string,
-  { passwordHash: string; profile: UserProfile }
->();
-
-export async function authenticateOrRegisterClassroomUser(params: {
-  username: string;
-  password: string;
-  classroom: string;
-  role: 'student' | 'teacher';
-}): Promise<UserProfile> {
-  const cleanName = params.username.trim().slice(0, 50);
-  if (cleanName.length < 2) {
-    throw new Error('กรุณาตั้งชื่ออย่างน้อย 2 ตัวอักษร');
-  }
-  if (!params.password || params.password.length < 4) {
-    throw new Error('กรุณาตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร');
-  }
-
-  const normalizedKey = cleanName.toLowerCase().replace(/\s+/g, '_');
-  const uid = `cls-${normalizedKey}`;
-  const safeClass = (params.classroom || 'ม.1/1').slice(0, 20);
-  const safeRole = params.role === 'teacher' ? 'teacher' : 'student';
-
-  try {
-    const existing = await db
-      .select()
-      .from(users)
-      .where(eq(users.uid, uid))
-      .limit(1);
-
-    if (existing.length > 0) {
-      const userRow = existing[0];
-      if (
-        userRow.passwordHash &&
-        !verifyClassroomPassword(params.password, userRow.passwordHash)
-      ) {
-        throw new Error(
-          'รหัสผ่านไม่ถูกต้อง หรือมีเพื่อนใช้ชื่อนี้แล้ว (หากเป็นผู้ใช้ใหม่ ลองเติมเลขห้อง/เลขที่ต่อท้ายชื่อ เช่น น้องภูมิ1)'
-        );
-      }
-
-      const nextPasswordHash =
-        userRow.passwordHash || hashClassroomPassword(params.password);
-
-      const updated = await db
-        .update(users)
-        .set({
-          displayName: cleanName,
-          classroom: safeClass,
-          role: safeRole,
-          passwordHash: nextPasswordHash,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.uid, uid))
-        .returning();
-
-      return mapDbUserToProfile(updated[0]);
-    }
-
-    const passwordHash = hashClassroomPassword(params.password);
-    const inserted = await db
-      .insert(users)
-      .values({
-        uid,
-        email: `${normalizedKey}@classroom.local`,
-        displayName: cleanName,
-        passwordHash,
-        classroom: safeClass,
-        role: safeRole,
-      })
-      .returning();
-
-    return mapDbUserToProfile(inserted[0]);
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('รหัสผ่านไม่ถูกต้อง')) {
-      throw error;
-    }
-    console.error('Database classroom auth fallback to in-memory store:', error);
-
-    const cached = inMemoryClassroomUsers.get(uid);
-    if (cached) {
-      if (!verifyClassroomPassword(params.password, cached.passwordHash)) {
-        throw new Error(
-          'รหัสผ่านไม่ถูกต้อง หรือมีเพื่อนใช้ชื่อนี้แล้ว (หากเป็นผู้ใช้ใหม่ ลองเติมเลขห้อง/เลขที่ต่อท้ายชื่อ เช่น น้องภูมิ1)'
-        );
-      }
-      cached.profile = {
-        ...cached.profile,
-        displayName: cleanName,
-        classroom: safeClass,
-        role: safeRole,
-      };
-      return cached.profile;
-    }
-
-    const fallbackProfile: UserProfile = {
-      uid,
-      email: `${normalizedKey}@classroom.local`,
-      displayName: cleanName,
-      role: safeRole,
-      classroom: safeClass,
-      totalScore: 0,
-      coins: 0,
-      highestStage: 1,
-      totalStars: 0,
-      dailyStreak: 0,
-      lastDailyDate: null,
-      duelWins: 0,
-      robotConfig: DEFAULT_ROBOT,
-      unlockedItems: ['chassis_mint', 'hat_none', 'visor_happy', 'trail_spark'],
-      isCloudSynced: true,
-    };
-    inMemoryClassroomUsers.set(uid, {
-      passwordHash: hashClassroomPassword(params.password),
-      profile: fallbackProfile,
-    });
-    return fallbackProfile;
   }
 }
 
@@ -230,9 +179,20 @@ export async function updateUserSettings(
   try {
     const patch: Record<string, unknown> = { updatedAt: new Date() };
     if (updates.displayName) patch.displayName = updates.displayName.slice(0, 60);
-    if (updates.classroom) patch.classroom = updates.classroom.slice(0, 20);
-    if (updates.role === 'student' || updates.role === 'teacher') patch.role = updates.role;
+    if (updates.classroom) patch.classroom = updates.classroom.slice(0, 30);
+    // Role changes are only allowed within demo school or by existing teachers; students cannot self-escalate in paid schools
     if (updates.robotConfig) patch.robotConfig = JSON.stringify(updates.robotConfig);
+
+    const existing = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
+    if (!existing[0]) throw new Error('ไม่พบบัญชีผู้ใช้');
+
+    const schoolRow = await fetchSchoolForUser(existing[0].schoolId);
+    if (
+      (updates.role === 'student' || updates.role === 'teacher') &&
+      (existing[0].role === 'teacher' || schoolRow?.code === 'DEMO-01')
+    ) {
+      patch.role = updates.role;
+    }
 
     const rows = await db
       .update(users)
@@ -240,7 +200,7 @@ export async function updateUserSettings(
       .where(eq(users.uid, uid))
       .returning();
     if (!rows[0]) throw new Error('ไม่พบบัญชีผู้ใช้');
-    return mapDbUserToProfile(rows[0]);
+    return mapDbUserToProfile(rows[0], schoolRow);
   } catch (error) {
     console.error('Database updateUserSettings failed:', error);
     throw new Error('ไม่สามารถบันทึกการตั้งค่าบัญชีได้', { cause: error });
@@ -295,9 +255,10 @@ export async function applyQuizPenaltyRollback(params: {
     if (!updatedUsers[0]) {
       throw new Error('ไม่พบบัญชีผู้ใช้');
     }
+    const schoolRow = await fetchSchoolForUser(updatedUsers[0].schoolId);
 
     return {
-      profile: mapDbUserToProfile(updatedUsers[0]),
+      profile: mapDbUserToProfile(updatedUsers[0], schoolRow),
       progress: remainingProgress,
     };
   } catch (error) {
@@ -372,8 +333,12 @@ export async function recordStageCompletion(params: {
       .where(eq(users.uid, params.uid))
       .returning();
 
+    const schoolRow = updatedUsers[0]
+      ? await fetchSchoolForUser(updatedUsers[0].schoolId)
+      : null;
+
     return {
-      profile: updatedUsers[0] ? mapDbUserToProfile(updatedUsers[0]) : null,
+      profile: updatedUsers[0] ? mapDbUserToProfile(updatedUsers[0], schoolRow) : null,
       scoreDelta,
       coinsDelta,
     };
@@ -404,9 +369,10 @@ export async function recordDailyChallenge(params: {
 
     if (existing.length > 0) {
       const userRow = await db.select().from(users).where(eq(users.uid, params.uid)).limit(1);
+      const schoolRow = userRow[0] ? await fetchSchoolForUser(userRow[0].schoolId) : null;
       return {
         alreadyCompleted: true,
-        profile: userRow[0] ? mapDbUserToProfile(userRow[0]) : null,
+        profile: userRow[0] ? mapDbUserToProfile(userRow[0], schoolRow) : null,
       };
     }
 
@@ -430,9 +396,13 @@ export async function recordDailyChallenge(params: {
       .where(eq(users.uid, params.uid))
       .returning();
 
+    const schoolRow = updatedUsers[0]
+      ? await fetchSchoolForUser(updatedUsers[0].schoolId)
+      : null;
+
     return {
       alreadyCompleted: false,
-      profile: updatedUsers[0] ? mapDbUserToProfile(updatedUsers[0]) : null,
+      profile: updatedUsers[0] ? mapDbUserToProfile(updatedUsers[0], schoolRow) : null,
     };
   } catch (error) {
     console.error('Database recordDailyChallenge failed:', error);
@@ -442,6 +412,7 @@ export async function recordDailyChallenge(params: {
 
 export async function purchaseShopItem(params: {
   uid: string;
+  schoolId: number;
   itemId: string;
   itemName: string;
   category: string;
@@ -449,13 +420,18 @@ export async function purchaseShopItem(params: {
   bonusScore?: number;
 }) {
   try {
-    const rows = await db.select().from(users).where(eq(users.uid, params.uid)).limit(1);
+    const rows = await db
+      .select()
+      .from(users)
+      .where(and(eq(users.uid, params.uid), eq(users.schoolId, params.schoolId)))
+      .limit(1);
     const userRow = rows[0];
     if (!userRow) throw new Error('ไม่พบข้อมูลผู้ใช้');
 
+    const schoolRow = await fetchSchoolForUser(userRow.schoolId);
     const unlocked = safeParseJson<string[]>(userRow.unlockedItems, []);
     if (params.category !== 'reward' && unlocked.includes(params.itemId)) {
-      return mapDbUserToProfile(userRow);
+      return mapDbUserToProfile(userRow, schoolRow);
     }
 
     if (userRow.coins < params.price) {
@@ -479,6 +455,7 @@ export async function purchaseShopItem(params: {
 
     if (params.category === 'reward') {
       await db.insert(rewardRedemptions).values({
+        schoolId: params.schoolId,
         userUid: params.uid,
         userName: userRow.displayName,
         rewardId: params.itemId,
@@ -487,7 +464,7 @@ export async function purchaseShopItem(params: {
       });
     }
 
-    return mapDbUserToProfile(updated[0]);
+    return mapDbUserToProfile(updated[0], schoolRow);
   } catch (error) {
     console.error('Database purchaseShopItem failed:', error);
     if (error instanceof Error && error.message.includes('เหรียญ')) throw error;
@@ -495,12 +472,12 @@ export async function purchaseShopItem(params: {
   }
 }
 
-export async function getLeaderboardEntries(limit = 50) {
+export async function getLeaderboardEntries(schoolId: number, limit = 100) {
   try {
     const rows = await db
       .select()
       .from(users)
-      .where(eq(users.role, 'student'))
+      .where(and(eq(users.schoolId, schoolId), eq(users.role, 'student')))
       .orderBy(desc(users.totalScore), desc(users.highestStage))
       .limit(limit);
 
@@ -521,19 +498,21 @@ export async function getLeaderboardEntries(limit = 50) {
   }
 }
 
-export async function getHomeworkBundle() {
+export async function getHomeworkBundle(schoolId: number) {
   try {
     const assignments = await db
       .select()
       .from(homeworkAssignments)
+      .where(eq(homeworkAssignments.schoolId, schoolId))
       .orderBy(desc(homeworkAssignments.createdAt))
-      .limit(40);
+      .limit(50);
 
     const submissions = await db
       .select()
       .from(homeworkSubmissions)
+      .where(eq(homeworkSubmissions.schoolId, schoolId))
       .orderBy(desc(homeworkSubmissions.submittedAt))
-      .limit(100);
+      .limit(150);
 
     return { assignments, submissions };
   } catch (error) {
@@ -543,6 +522,7 @@ export async function getHomeworkBundle() {
 }
 
 export async function createAssignment(params: {
+  schoolId: number;
   title: string;
   description: string;
   classroom: string;
@@ -565,6 +545,7 @@ export async function createAssignment(params: {
 }
 
 export async function submitStudentHomework(params: {
+  schoolId: number;
   assignmentId: number;
   studentUid: string;
   studentName: string;
@@ -575,6 +556,22 @@ export async function submitStudentHomework(params: {
   note: string;
 }) {
   try {
+    // Verify assignment belongs strictly to the same school
+    const assignment = await db
+      .select({ id: homeworkAssignments.id })
+      .from(homeworkAssignments)
+      .where(
+        and(
+          eq(homeworkAssignments.id, params.assignmentId),
+          eq(homeworkAssignments.schoolId, params.schoolId)
+        )
+      )
+      .limit(1);
+
+    if (!assignment[0]) {
+      throw new Error('ไม่พบใบงานการบ้านนี้ในโรงเรียนของคุณ');
+    }
+
     const inserted = await db
       .insert(homeworkSubmissions)
       .values({
@@ -585,11 +582,13 @@ export async function submitStudentHomework(params: {
     return inserted[0];
   } catch (error) {
     console.error('Database submitStudentHomework failed:', error);
+    if (error instanceof Error && error.message.includes('ไม่พบใบงาน')) throw error;
     throw new Error('ไม่สามารถส่งการบ้านได้', { cause: error });
   }
 }
 
 export async function gradeSubmission(params: {
+  schoolId: number;
   submissionId: number;
   grade: number;
   teacherFeedback: string;
@@ -602,21 +601,40 @@ export async function gradeSubmission(params: {
         teacherFeedback: params.teacherFeedback,
         status: 'graded',
       })
-      .where(eq(homeworkSubmissions.id, params.submissionId))
+      .where(
+        and(
+          eq(homeworkSubmissions.id, params.submissionId),
+          eq(homeworkSubmissions.schoolId, params.schoolId)
+        )
+      )
       .returning();
+
+    if (!updated[0]) {
+      throw new Error('ไม่พบงานที่ส่งนี้ในโรงเรียนของคุณ');
+    }
     return updated[0];
   } catch (error) {
     console.error('Database gradeSubmission failed:', error);
+    if (error instanceof Error && error.message.includes('ไม่พบงาน')) throw error;
     throw new Error('ไม่สามารถบันทึกคะแนนตรวจการบ้านได้', { cause: error });
   }
 }
 
-export async function getGroupChatHistory(groupId: string, limit = 60) {
+export async function getGroupChatHistory(
+  schoolId: number,
+  groupId: string,
+  limit = 60
+) {
   try {
     const rows = await db
       .select()
       .from(chatMessages)
-      .where(eq(chatMessages.groupId, groupId))
+      .where(
+        and(
+          eq(chatMessages.schoolId, schoolId),
+          eq(chatMessages.groupId, groupId)
+        )
+      )
       .orderBy(desc(chatMessages.createdAt))
       .limit(limit);
     return rows.reverse();
@@ -627,6 +645,7 @@ export async function getGroupChatHistory(groupId: string, limit = 60) {
 }
 
 export async function saveGroupChatMessage(params: {
+  schoolId: number;
   groupId: string;
   senderUid: string;
   senderName: string;
@@ -658,24 +677,26 @@ export async function recordDuelWin(uid: string) {
   }
 }
 
-export async function getTeacherAnalytics() {
+export async function getTeacherAnalytics(schoolId: number) {
   try {
+    const schoolRow = await fetchSchoolForUser(schoolId);
     const students = await db
       .select()
       .from(users)
-      .where(eq(users.role, 'student'))
+      .where(and(eq(users.schoolId, schoolId), eq(users.role, 'student')))
       .orderBy(desc(users.totalScore));
 
     const redemptions = await db
       .select()
       .from(rewardRedemptions)
+      .where(eq(rewardRedemptions.schoolId, schoolId))
       .orderBy(desc(rewardRedemptions.redeemedAt))
       .limit(30);
 
-    const { assignments, submissions } = await getHomeworkBundle();
+    const { assignments, submissions } = await getHomeworkBundle(schoolId);
 
     return {
-      students: students.map(mapDbUserToProfile),
+      students: students.map((row) => mapDbUserToProfile(row, schoolRow)),
       assignments,
       submissions,
       redemptions,

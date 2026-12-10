@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { db } from './index.ts';
-import { stageProgress, users } from './schema.ts';
+import { schools, stageProgress, users } from './schema.ts';
 import { mapDbUserToProfile } from './repository.ts';
 import type { RobotCosmetics, UserProfile } from '../types/game.ts';
 
@@ -208,43 +208,26 @@ export async function mergeLocalGuestSnapshot(
       .where(eq(users.uid, uid))
       .returning();
 
+    let schoolRow: typeof schools.$inferSelect | null = null;
+    if (updatedUsers[0]?.schoolId) {
+      const sRows = await db
+        .select()
+        .from(schools)
+        .where(eq(schools.id, updatedUsers[0].schoolId))
+        .limit(1);
+      schoolRow = sRows[0] ?? null;
+    }
+
     return {
-      profile: updatedUsers[0] ? mapDbUserToProfile(updatedUsers[0]) : currentProfile,
+      profile: updatedUsers[0]
+        ? mapDbUserToProfile(updatedUsers[0], schoolRow)
+        : currentProfile,
       progress: mergedProgress,
     };
   } catch (error) {
     console.error('Database mergeLocalGuestSnapshot fallback to memory:', error);
-    const totalStars = localStages.reduce((sum, r) => sum + r.stars, 0);
-    const maxCompletedStage = localStages.reduce(
-      (max, r) => Math.max(max, r.stageNumber),
-      0
-    );
-    const fallbackProfile: UserProfile = {
-      ...currentProfile,
-      highestStage: Math.max(
-        currentProfile.highestStage,
-        safeLocalHighest,
-        maxCompletedStage > 0 ? Math.min(100, maxCompletedStage + 1) : 1
-      ),
-      totalStars: Math.max(currentProfile.totalStars, totalStars),
-      totalScore: Math.max(currentProfile.totalScore, safeLocalScore),
-      coins: Math.max(currentProfile.coins, safeLocalCoins),
-      dailyStreak: Math.max(currentProfile.dailyStreak, safeLocalStreak),
-      lastDailyDate: currentProfile.lastDailyDate || snapshot?.lastDailyDate || null,
-      robotConfig:
-        hasLocalCustomRobot && snapshot?.robotConfig
-          ? snapshot.robotConfig
-          : currentProfile.robotConfig,
-      unlockedItems: Array.from(
-        new Set([
-          ...currentProfile.unlockedItems,
-          ...(Array.isArray(snapshot?.unlockedItems) ? snapshot!.unlockedItems : []),
-        ])
-      ),
-      isCloudSynced: true,
-    };
     return {
-      profile: fallbackProfile,
+      profile: currentProfile,
       progress: localStages,
     };
   }
@@ -266,41 +249,32 @@ export async function getClassroomSessionBundle(params: {
       return null;
     }
 
+    let schoolRow: typeof schools.$inferSelect | null = null;
+    if (existing[0].schoolId) {
+      const sRows = await db
+        .select()
+        .from(schools)
+        .where(eq(schools.id, existing[0].schoolId))
+        .limit(1);
+      schoolRow = sRows[0] ?? null;
+    }
+
+    // Refuse restoring session if the school was suspended
+    if (schoolRow && schoolRow.status !== 'active') {
+      return null;
+    }
+
     const progress = await db
       .select()
       .from(stageProgress)
       .where(eq(stageProgress.userUid, params.uid));
 
     return {
-      profile: mapDbUserToProfile(existing[0]),
+      profile: mapDbUserToProfile(existing[0], schoolRow),
       progress,
     };
   } catch (error) {
-    console.error('getClassroomSessionBundle fallback:', error);
-    return {
-      profile: {
-        uid: params.uid,
-        email: params.email ?? `${params.uid}@classroom.local`,
-        displayName: params.name ?? 'นักเรียน',
-        role: 'student' as const,
-        classroom: 'ม.1/1',
-        totalScore: 0,
-        coins: 0,
-        highestStage: 1,
-        totalStars: 0,
-        dailyStreak: 0,
-        lastDailyDate: null,
-        duelWins: 0,
-        robotConfig: {
-          chassis: 'mint',
-          hat: 'none',
-          visor: 'happy',
-          trail: 'spark',
-        },
-        unlockedItems: ['chassis_mint', 'hat_none', 'visor_happy', 'trail_spark'],
-        isCloudSynced: true,
-      },
-      progress: [],
-    };
+    console.error('getClassroomSessionBundle error:', error);
+    return null;
   }
 }

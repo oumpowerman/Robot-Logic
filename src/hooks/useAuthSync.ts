@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth, googleAuthProvider } from '../lib/firebase.ts';
-import type { StageProgressRecord, UserProfile } from '../types/game.ts';
+import { apiUrl } from '../lib/apiBase.ts';
+import type {
+  SchoolClassroom,
+  SchoolRecord,
+  StageProgressRecord,
+  UserProfile,
+} from '../types/game.ts';
 
 const DEFAULT_GUEST_PROFILE: UserProfile = {
   uid: 'local-student-demo',
   email: '',
-  displayName: 'นักเรียน',
+  displayName: 'ผู้ทดลองเล่น',
   role: 'student',
-  classroom: 'ม.1/1',
+  classroom: 'โหมดสาธิต',
   totalScore: 0,
   coins: 0,
   highestStage: 1,
@@ -82,6 +88,28 @@ function clearSavedGuestProgress() {
   } catch {}
 }
 
+function mapProgressList(
+  list: Array<{
+    stageNumber: number;
+    stars: number;
+    bestBlocks: number;
+    bestScore: number;
+    attempts: number;
+  }>
+): Record<number, StageProgressRecord> {
+  const nextMap: Record<number, StageProgressRecord> = {};
+  for (const p of list) {
+    nextMap[p.stageNumber] = {
+      stageNumber: p.stageNumber,
+      stars: p.stars,
+      bestBlocks: p.bestBlocks,
+      bestScore: p.bestScore,
+      attempts: p.attempts,
+    };
+  }
+  return nextMap;
+}
+
 export function useAuthSync() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile>(getSavedGuestProfile);
@@ -90,6 +118,7 @@ export function useAuthSync() {
   >(getSavedGuestProgress);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
 
   useEffect(() => {
     if (!profile.isCloudSynced && typeof window !== 'undefined') {
@@ -110,6 +139,11 @@ export function useAuthSync() {
   // Keep auth Bearer token strictly in memory (never in localStorage or sessionStorage)
   const idTokenRef = useRef<string | null>(null);
 
+  const setMemoryToken = useCallback((token: string | null) => {
+    idTokenRef.current = token;
+    setSessionToken(token);
+  }, []);
+
   const getToken = useCallback(async (): Promise<string | null> => {
     if (idTokenRef.current && idTokenRef.current.startsWith('cls.')) {
       return idTokenRef.current;
@@ -117,19 +151,24 @@ export function useAuthSync() {
     if (!auth.currentUser) return idTokenRef.current;
     const token = await auth.currentUser.getIdToken();
     idTokenRef.current = token;
+    setSessionToken(token);
     return token;
   }, []);
 
   const authFetch = useCallback(
     async (url: string, init: RequestInit = {}) => {
       const token = await getToken();
-      if (!token) throw new Error('ยังไม่ได้เข้าสู่ระบบคลาวด์');
+      if (!token) throw new Error('ยังไม่ได้เข้าสู่ระบบโรงเรียน');
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${token}`);
       if (init.body && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
       }
-      const res = await fetch(url, { ...init, headers });
+      const res = await fetch(apiUrl(url), {
+        ...init,
+        headers,
+        credentials: 'include',
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์');
@@ -144,42 +183,34 @@ export function useAuthSync() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/auth/session');
+        const res = await fetch(apiUrl('/api/auth/session'), {
+          credentials: 'include',
+        });
         if (!res.ok || cancelled) return;
         const data = await res.json();
         if (!data.active || cancelled || auth.currentUser) return;
         if (typeof data.token === 'string') {
-          idTokenRef.current = data.token;
+          setMemoryToken(data.token);
         }
         if (data.profile) {
           setProfile(data.profile);
         }
         if (Array.isArray(data.progress)) {
-          const nextMap: Record<number, StageProgressRecord> = {};
-          for (const p of data.progress) {
-            nextMap[p.stageNumber] = {
-              stageNumber: p.stageNumber,
-              stars: p.stars,
-              bestBlocks: p.bestBlocks,
-              bestScore: p.bestScore,
-              attempts: p.attempts,
-            };
-          }
-          setStageProgressMap(nextMap);
+          setStageProgressMap(mapProgressList(data.progress));
         }
       } catch {}
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setMemoryToken]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (!user) {
         if (!idTokenRef.current?.startsWith('cls.')) {
-          idTokenRef.current = null;
+          setMemoryToken(null);
         }
         return;
       }
@@ -187,14 +218,15 @@ export function useAuthSync() {
       setAuthError(null);
       try {
         const token = await user.getIdToken();
-        idTokenRef.current = token;
+        setMemoryToken(token);
         const localSnapshot = buildLocalGuestSnapshot();
-        const res = await fetch('/api/auth/sync', {
+        const res = await fetch(apiUrl('/api/auth/sync'), {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
+          credentials: 'include',
           body: JSON.stringify({
             displayName: user.displayName || undefined,
             localSnapshot,
@@ -202,33 +234,21 @@ export function useAuthSync() {
         });
         if (res.ok) {
           const data = await res.json();
-          if (localSnapshot) {
-            clearSavedGuestProgress();
-          }
+          if (localSnapshot) clearSavedGuestProgress();
           if (data.profile) setProfile(data.profile);
           if (Array.isArray(data.progress)) {
-            const nextMap: Record<number, StageProgressRecord> = {};
-            for (const p of data.progress) {
-              nextMap[p.stageNumber] = {
-                stageNumber: p.stageNumber,
-                stars: p.stars,
-                bestBlocks: p.bestBlocks,
-                bestScore: p.bestScore,
-                attempts: p.attempts,
-              };
-            }
-            setStageProgressMap(nextMap);
+            setStageProgressMap(mapProgressList(data.progress));
           }
         }
       } catch (err) {
         console.error('Auth sync error:', err);
-        setAuthError('เชื่อมต่อคลาวด์ไม่สำเร็จ ระบบยังใช้งานโหมดห้องเรียนต่อได้');
+        setAuthError('เชื่อมต่อคลาวด์ไม่สำเร็จ ระบบยังใช้งานโหมดสาธิตต่อได้');
       } finally {
         setAuthLoading(false);
       }
     });
     return () => unsub();
-  }, []);
+  }, [setMemoryToken]);
 
   const signInWithGoogle = useCallback(async () => {
     setAuthLoading(true);
@@ -238,13 +258,14 @@ export function useAuthSync() {
     } catch (err: unknown) {
       const rawMsg = err instanceof Error ? err.message : '';
       const host = typeof window !== 'undefined' ? window.location.hostname : '';
-      let msg = 'ไม่สามารถเข้าสู่ระบบ Google ได้ในขณะนี้ — แนะนำให้เข้าสู่ระบบด้วย "ตั้งชื่อ + รหัสผ่าน" แทนได้ทันที';
+      let msg =
+        'ไม่สามารถเข้าสู่ระบบ Google ได้ในขณะนี้ — แนะนำให้เข้าด้วยรหัสห้องเรียน (Join Code) หรือรหัสโรงเรียนแทน';
       if (rawMsg.includes('popup-closed')) {
         msg = 'ปิดหน้าต่างเข้าสู่ระบบก่อนเสร็จสิ้น';
       } else if (rawMsg.includes('unauthorized-domain')) {
-        msg = `ลิงก์ Deploy นี้ (${host}) ยังไม่ได้เพิ่มใน Firebase Authorized Domains — นักเรียนสามารถเข้าออนไลน์ด้วยช่อง "ตั้งชื่อ + รหัสผ่าน" ด้านบนได้ทันที (หรือครูเพิ่มโดเมน ${host} ใน Firebase Console -> Authentication -> Settings -> Authorized domains)`;
+        msg = `โดเมนนี้ (${host}) ยังไม่ได้เพิ่มใน Firebase Authorized Domains — สามารถเข้าด้วยรหัสห้องเรียนแทนได้ทันที`;
       } else if (rawMsg.includes('popup-blocked')) {
-        msg = 'เบราว์เซอร์บล็อกป๊อปอัป Google — แนะนำให้เข้าออนไลน์ด้วยช่อง "ตั้งชื่อ + รหัสผ่าน" แทนได้ทันที';
+        msg = 'เบราว์เซอร์บล็อกป๊อปอัป Google — แนะนำให้เข้าด้วยรหัสห้องเรียนแทน';
       }
       setAuthError(msg);
     } finally {
@@ -252,8 +273,51 @@ export function useAuthSync() {
     }
   }, []);
 
+  const joinByClassroomCode = useCallback(
+    async (params: {
+      joinCode: string;
+      username: string;
+      password: string;
+    }): Promise<UserProfile> => {
+      setAuthLoading(true);
+      setAuthError(null);
+      try {
+        const localSnapshot = buildLocalGuestSnapshot();
+        const res = await fetch(apiUrl('/api/auth/join-classroom'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            ...params,
+            localSnapshot,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'ไม่สามารถเข้าร่วมห้องเรียนด้วยรหัสนี้ได้');
+        }
+        if (localSnapshot) clearSavedGuestProgress();
+        if (typeof data.token === 'string') setMemoryToken(data.token);
+        if (data.profile) setProfile(data.profile);
+        if (Array.isArray(data.progress)) {
+          setStageProgressMap(mapProgressList(data.progress));
+        }
+        return data.profile as UserProfile;
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : 'ไม่สามารถเข้าร่วมห้องเรียนได้';
+        setAuthError(msg);
+        throw err;
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [setMemoryToken]
+  );
+
   const signInWithClassroom = useCallback(
     async (params: {
+      schoolCode?: string;
       username: string;
       password: string;
       classroom: string;
@@ -263,9 +327,10 @@ export function useAuthSync() {
       setAuthError(null);
       try {
         const localSnapshot = buildLocalGuestSnapshot();
-        const res = await fetch('/api/auth/classroom', {
+        const res = await fetch(apiUrl('/api/auth/classroom'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
           body: JSON.stringify({
             ...params,
             localSnapshot,
@@ -273,41 +338,74 @@ export function useAuthSync() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(data.error || 'ไม่สามารถเข้าสู่ระบบด้วยชื่อและรหัสผ่านได้');
+          throw new Error(data.error || 'ไม่สามารถเข้าสู่ระบบโรงเรียนได้');
         }
-        if (localSnapshot) {
-          clearSavedGuestProgress();
-        }
-        if (typeof data.token === 'string') {
-          idTokenRef.current = data.token;
-        }
-        if (data.profile) {
-          setProfile(data.profile);
-        }
+        if (localSnapshot) clearSavedGuestProgress();
+        if (typeof data.token === 'string') setMemoryToken(data.token);
+        if (data.profile) setProfile(data.profile);
         if (Array.isArray(data.progress)) {
-          const nextMap: Record<number, StageProgressRecord> = {};
-          for (const p of data.progress) {
-            nextMap[p.stageNumber] = {
-              stageNumber: p.stageNumber,
-              stars: p.stars,
-              bestBlocks: p.bestBlocks,
-              bestScore: p.bestScore,
-              attempts: p.attempts,
-            };
-          }
-          setStageProgressMap(nextMap);
+          setStageProgressMap(mapProgressList(data.progress));
         }
         return data.profile as UserProfile;
       } catch (err: unknown) {
         const msg =
-          err instanceof Error ? err.message : 'ไม่สามารถเข้าสู่ระบบด้วยชื่อและรหัสผ่านได้';
+          err instanceof Error ? err.message : 'ไม่สามารถเข้าสู่ระบบโรงเรียนได้';
         setAuthError(msg);
         throw err;
       } finally {
         setAuthLoading(false);
       }
     },
-    []
+    [setMemoryToken]
+  );
+
+  const registerTrialSchool = useCallback(
+    async (params: {
+      schoolName: string;
+      contactName: string;
+      contactEmail: string;
+      contactPhone?: string;
+      firstClassroomName: string;
+      gradeLevel: string;
+      adminUsername: string;
+      adminPassword: string;
+    }): Promise<{
+      school: SchoolRecord;
+      classroom: SchoolClassroom;
+      profile: UserProfile;
+    }> => {
+      setAuthLoading(true);
+      setAuthError(null);
+      try {
+        const res = await fetch(apiUrl('/api/schools/trial-signup'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(params),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'ไม่สามารถเปิดโรงเรียนทดลองใช้ได้');
+        }
+        clearSavedGuestProgress();
+        if (typeof data.token === 'string') setMemoryToken(data.token);
+        if (data.profile) setProfile(data.profile);
+        setStageProgressMap({});
+        return {
+          school: data.school as SchoolRecord,
+          classroom: data.classroom as SchoolClassroom,
+          profile: data.profile as UserProfile,
+        };
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : 'ไม่สามารถเปิดโรงเรียนทดลองใช้ได้';
+        setAuthError(msg);
+        throw err;
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [setMemoryToken]
   );
 
   const logout = useCallback(async () => {
@@ -315,13 +413,16 @@ export function useAuthSync() {
       await signOut(auth);
     }
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await fetch(apiUrl('/api/auth/logout'), {
+        method: 'POST',
+        credentials: 'include',
+      });
     } catch {}
-    idTokenRef.current = null;
+    setMemoryToken(null);
     clearSavedGuestProgress();
     setProfile(DEFAULT_GUEST_PROFILE);
     setStageProgressMap({});
-  }, []);
+  }, [setMemoryToken]);
 
   return {
     firebaseUser,
@@ -331,8 +432,11 @@ export function useAuthSync() {
     setStageProgressMap,
     authLoading,
     authError,
+    sessionToken,
     signInWithGoogle,
+    joinByClassroomCode,
     signInWithClassroom,
+    registerTrialSchool,
     logout,
     authFetch,
   };
